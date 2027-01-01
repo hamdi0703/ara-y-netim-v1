@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0369a1" />
+    <meta
+      name="description"
+      content="OtoTakip — Yakıt, bakım, masraf ve önemli araç tarihlerini internetsiz ve tek yerden takip edin."
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="OtoTakip" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <title>OtoTakip — Araç Takip</title>
+    <script>
+      (function () {
+        try {
+          var kayitliTema = localStorage.getItem('ototakip_tema');
+          var sistemKoyu = window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var koyuMu =
+            kayitliTema === 'koyu' ||
+            ((!kayitliTema || kayitliTema === 'sistem') && sistemKoyu);
+          var kok = document.documentElement;
+          kok.classList.toggle('dark', koyuMu);
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) {
+            meta.setAttribute('content', koyuMu ? '#0f172a' : '#0369a1');
+          }
+        } catch (_hata) {
+          /* Yerel depolama kapalıysa varsayılan tema ile devam edilir */
+        }
+      })();
+    </script>
+  </head>
+  <body class="bg-background text-foreground antialiased">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
