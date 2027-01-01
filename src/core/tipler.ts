@@ -30,7 +30,65 @@ export type HatirlatmaTuru =
 
 export type BelgeTuru = 'police' | 'fis' | 'ruhsat' | 'diger';
 
-export type EkspertizDurumu = 'orijinal' | 'boyali' | 'degisen';
+export type AracKasaTipi =
+  | 'sedan'
+  | 'hatchback'
+  | 'suv'
+  | 'pickup'
+  | 'ticari'
+  | 'coupe';
+
+export type AracRenkKodu =
+  | 'beyaz'
+  | 'siyah'
+  | 'gri'
+  | 'gumus'
+  | 'lacivert'
+  | 'mavi'
+  | 'kirmizi'
+  | 'yesil'
+  | 'kahverengi'
+  | 'turuncu'
+  | 'sari'
+  | 'diger';
+
+export type GarajGorunumModu = 'kart' | 'liste';
+
+export type EkspertizDurumu =
+  | 'orijinal'
+  | 'lokal_boyali'
+  | 'boyali'
+  | 'degisen'
+  | 'sok_tak';
+
+export type EkspertizKontrolDurumu =
+  | 'sorunsuz'
+  | 'gozlem'
+  | 'kusurlu'
+  | 'kontrol_edilmedi';
+
+export type EkspertizKontrolKategorisi =
+  | 'motor_mekanik'
+  | 'sasi_podye_direk'
+  | 'alt_takim_elektronik';
+
+export interface EkspertizKontrolKalemi {
+  kod: string;
+  durum: EkspertizKontrolDurumu;
+  not?: string;
+}
+
+export interface EkspertizKontrolSablonu {
+  readonly kod: string;
+  readonly etiket: string;
+  readonly aciklama: string;
+  readonly kategori: EkspertizKontrolKategorisi;
+}
+
+export interface AracRenkSecenegi extends SecenekOgesi<AracRenkKodu> {
+  readonly hex: string;
+  readonly kenarlikGerekli?: boolean;
+}
 
 export type EkspertizParcaKodu =
   | 'on_tampon'
@@ -65,7 +123,7 @@ export interface TemaSecenegi extends SecenekOgesi<TemaModu> {
   readonly aciklama: string;
 }
 
-/** Dexie `araclar` tablosu kaydı. */
+/** Dexie `araclar` tablosu kaydı (v3 ile kasa tipi, renk ve yerel fotoğraf desteği). */
 export interface Arac {
   id: number;
   marka: string;
@@ -74,6 +132,9 @@ export interface Arac {
   plaka: string;
   yakit_turu: YakitTuru;
   guncel_km: number;
+  kasa_tipi?: AracKasaTipi;
+  renk?: AracRenkKodu;
+  fotograf?: Blob | null;
 }
 
 /** Yeni araç oluşturma veya güncelleme için kimliksiz veri modeli. */
@@ -130,15 +191,31 @@ export interface Belge {
 
 export type YeniBelgeVerisi = Omit<Belge, 'id'>;
 
-/** Dexie sürüm 2 `ekspertiz` tablosu kaydı. */
+/** Dexie sürüm 2+ `ekspertiz` tablosu kaydı (v3 ile mikron ve parça notu destekli). */
 export interface EkspertizKaydi {
   id: number;
   arac_id: number;
   parca: EkspertizParcaKodu;
   durum: EkspertizDurumu;
+  mikron?: number | null;
+  not?: string;
 }
 
 export type YeniEkspertizVerisi = Omit<EkspertizKaydi, 'id'>;
+
+/** Dexie sürüm 3 `ekspertiz_raporlari` tablosu kaydı (araç başına genel rapor üst bilgileri ve mekanik/şasi kontrolleri). */
+export interface EkspertizRaporu {
+  id: number;
+  arac_id: number;
+  tarih: string;
+  firma: string;
+  km: number | null;
+  tramer_tutari: number | null;
+  genel_not: string;
+  kontroller: Record<string, EkspertizKontrolKalemi>;
+}
+
+export type YeniEkspertizRaporuVerisi = Omit<EkspertizRaporu, 'id'>;
 
 /** Bir araca bağlı alt tablolardaki kayıt sayıları. */
 export interface AracBagliSayilar {
@@ -163,7 +240,8 @@ export type IkonAnahtari =
   | 'bell'
   | 'chart'
   | 'file'
-  | 'settings';
+  | 'settings'
+  | 'shield';
 
 export interface NavigasyonOgesi {
   readonly yol: string;
@@ -272,18 +350,34 @@ export interface YedekBelgeMeta {
   mimeTipi: string;
 }
 
-/** ZIP yedeğindeki `yedek.json` yapısı. */
+/** ZIP yedeğindeki araç üst verisi (fotoğraf binary içeriği `arac_fotograflari/` altında saklanır). */
+export interface YedekAracMeta {
+  id: number;
+  marka: string;
+  model: string;
+  yil: number;
+  plaka: string;
+  yakit_turu: YakitTuru;
+  guncel_km: number;
+  kasa_tipi?: AracKasaTipi;
+  renk?: AracRenkKodu;
+  fotografYolu?: string;
+  fotografMimeTipi?: string;
+}
+
+/** ZIP yedeğindeki `yedek.json` yapısı (v1/v2/v3 uyumlu). */
 export interface YedekJsonVerisi {
   uygulama: 'OtoTakip';
   semaSurumu: number;
   olusturulmaTarihi: string;
   tablolar: {
-    araclar: Arac[];
+    araclar: YedekAracMeta[];
     yakit_kayitlari: YakitKaydi[];
     masraflar: Masraf[];
     hatirlatmalar: Hatirlatma[];
     belgeler: YedekBelgeMeta[];
     ekspertiz: EkspertizKaydi[];
+    ekspertiz_raporlari?: EkspertizRaporu[];
   };
 }
 
@@ -297,6 +391,7 @@ export interface DogrulanmisYedek {
   hatirlatmalar: Hatirlatma[];
   belgeler: Belge[];
   ekspertiz: EkspertizKaydi[];
+  ekspertiz_raporlari: EkspertizRaporu[];
 }
 
 /** Tarayıcı kalıcı depolama ve kota tahmini durumu. */
@@ -309,8 +404,22 @@ export interface DepolamaDurumu {
 
 export interface EkspertizOzeti {
   orijinalSayisi: number;
+  lokalBoyaliSayisi: number;
   boyaliSayisi: number;
   degisenSayisi: number;
+  sokTakSayisi: number;
+  lokalBoyaliParcalar: EkspertizParcaKodu[];
   boyaliParcalar: EkspertizParcaKodu[];
   degisenParcalar: EkspertizParcaKodu[];
+  sokTakParcalar: EkspertizParcaKodu[];
+  ortalamaMikron: number | null;
+  mikronOlculenSayisi: number;
+  kondisyonPuani: number;
+}
+
+export interface GarajOzetIstatistikleri {
+  toplamArac: number;
+  toplamKm: number;
+  buAyToplamHarcama: number;
+  dikkatHatirlatmaSayisi: number;
 }

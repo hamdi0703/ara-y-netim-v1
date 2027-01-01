@@ -91,6 +91,15 @@ export const METINLER = {
     detayIslemlerAltBaslik:
       'Yakıt alımlarını, masrafları, hatırlatmaları, belgeleri ve ekspertiz durumunu doğrudan bu araç üzerinden yönetin.',
     pdfIndir: 'Geçmişi PDF İndir',
+    aramaYerTutucu: 'Marka, model veya plaka ara...',
+    tumYakitlar: 'Tüm Yakıtlar',
+    tumKasalar: 'Tüm Kasa Tipleri',
+    filtreBosBaslik: 'Aramanıza uygun araç bulunamadı',
+    filtreBosAciklama:
+      'Arama metnini veya filtre seçimlerinizi temizleyerek tüm araçlarınızı görebilirsiniz.',
+    filtreTemizle: 'Filtreleri Temizle',
+    gorunumKart: 'Kart Görünümü',
+    gorunumListe: 'Liste Görünümü',
   },
   aracForm: {
     markaEtiket: 'Marka',
@@ -106,6 +115,15 @@ export const METINLER = {
     yakitTuruYerTutucu: 'Yakıt türü seçin',
     guncelKmEtiket: 'Güncel Kilometre',
     guncelKmYerTutucu: 'Örn. 85400',
+    kasaTipiEtiket: 'Kasa Tipi',
+    kasaTipiYerTutucu: 'Kasa tipi seçin',
+    renkEtiket: 'Araç Rengi',
+    fotografEtiket: 'Araç Fotoğrafı (İsteğe Bağlı)',
+    fotografYardim:
+      'Fotoğraf cihaz içinde otomatik optimize edilerek yerel olarak saklanır.',
+    fotografSec: 'Fotoğraf Seç',
+    fotografDegistir: 'Değiştir',
+    fotografKaldir: 'Kaldır',
   },
   kayitlar: {
     baslik: 'Kayıtlar',
@@ -177,11 +195,38 @@ export const METINLER = {
     onizleBaslik: 'Belge Önizleme',
   },
   ekspertiz: {
-    baslik: 'Kaporta ve Boya Ekspertiz Şeması',
+    baslik: 'Detaylı Araç Ekspertizi',
     aciklama:
-      'Bir parçaya dokunun veya klavyeyle seçin; ardından altındaki düğmelerden Orijinal, Boyalı veya Değişen durumunu işaretleyin.',
-    seciliParcaEtiket: 'Seçili Parça',
-    tumOrijinalNot: 'Tüm parçalar şu an orijinal olarak işaretli.',
+      'Şema üzerindeki 13 kaporta parçasına dokunarak durum, boya kalınlığı (mikron) ve not ekleyin; alt sekmelerden motor, şasi/podye ve alt takım kontrollerini takip edin.',
+    seciliParcaEtiket: 'Seçili Kaporta Parçası',
+    tumOrijinalNot: 'Tüm 13 kaporta parçası şu an orijinal olarak işaretli.',
+    mikronIpucu:
+      'Boya kalınlığı (µm): Genellikle 90–140 µm fabrika çıkışı orijinal boya, 150–250 µm tek kat yeniden boyama, 250+ µm ise macun/kalın işlem göstergesidir.',
+    puanIpucu:
+      'Kondisyon Puanı (0–100): 13 kaporta parçasının durumu ile şasi, podye ve motor kontrol sonuçlarının yerel ağırlıklı özetidir. Yalnızca bilgilendirme amaçlıdır.',
+    tramerIpucu:
+      'Tramer (SBM) hasar kaydı toplam tutarı, aracın sigorta kayıtlarına yansıyan hasar geçmişini not etmek için kullanılır.',
+    raporBilgisiKaydedildi: 'Ekspertiz rapor bilgileri kaydedildi.',
+    parcaKaydedildi: 'Parça ekspertiz bilgisi güncellendi.',
+    kontrolKaydedildi: 'Kontrol kalemi güncellendi.',
+  },
+  ipuclari: {
+    tuketimHesap:
+      'Tüketim yalnızca iki "Tam Depo" dolum arasındaki gerçek km farkı ve bu aralıkta alınan toplam yakıt (aradaki yarım dolumlar dahil) üzerinden hesaplanır.',
+    garajHarcama:
+      'İçinde bulunduğunuz takvim ayındaki tüm araçlara ait toplam yakıt ve masraf kayıtlarının toplamıdır.',
+  },
+  toast: {
+    aracEklendi: 'Yeni araç garajınıza eklendi.',
+    aracGuncellendi: 'Araç bilgileri güncellendi.',
+    aracSilindi: 'Araç ve bağlı kayıtları kalıcı olarak silindi.',
+    varsayilanDegisti: 'Varsayılan aktif araç güncellendi.',
+    yakitKaydedildi: 'Yakıt kaydı kaydedildi.',
+    masrafKaydedildi: 'Masraf kaydı kaydedildi.',
+    hatirlatmaKaydedildi: 'Hatırlatma kaydedildi.',
+    belgeKaydedildi: 'Belge cihazınıza kaydedildi.',
+    kayitSilindi: 'Kayıt kalıcı olarak silindi.',
+    pdfHazir: 'Araç geçmişi PDF raporu indirildi.',
   },
   tuketim: {
     yetersizKayit:

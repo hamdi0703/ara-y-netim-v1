@@ -5,6 +5,7 @@ import { BosDurum, HataDurumu, Ikon, YuklemeDurumu } from '@/components/common/D
 import { OnayPenceresi } from '@/components/common/FormVeOnay';
 import { Badge, cn } from '@/components/ui/TemelOge';
 import { Button } from '@/components/ui/Button';
+import { useToast } from '@/components/ui/ToastSistemi';
 import { METINLER } from '@/core/metinler';
 import type { Arac, AracBagliSayilar, Belge, Hatirlatma, IkonAnahtari, Masraf, YakitKaydi } from '@/core/tipler';
 import { hatirlatmaSil, hatirlatmaTamamlandiDegistir, masrafSil, useHatirlatmalar, useMasraflar, useYakitKayitlari, yakitKaydiSil } from '@/data/altKayitlarRepo';
@@ -44,6 +45,7 @@ export function AracDetayIslemler({
   sayilar,
   yukleniyor: sayilarYukleniyor,
 }: AracDetayIslemlerProps): React.ReactElement {
+  const toast = useToast();
   const [sekme, setSekme] = React.useState<DetaySekme>('yakit');
   const [yenilemeAnahtari, setYenilemeAnahtari] = React.useState(0);
 
@@ -107,6 +109,7 @@ export function AracDetayIslemler({
         await belgeSil(silinecek.kayit.id);
       }
       setSilinecek(null);
+      toast.basari(METINLER.toast.kayitSilindi);
     } finally {
       setSiliniyor(false);
     }
@@ -155,7 +158,7 @@ export function AracDetayIslemler({
     {
       id: 'ekspertiz',
       etiket: 'Ekspertiz',
-      ikon: 'car',
+      ikon: 'shield',
     },
   ];
 
@@ -352,7 +355,7 @@ export function AracDetayIslemler({
           </div>
         )
       ) : (
-        <EkspertizBolumu aracId={arac.id} />
+        <EkspertizBolumu aracId={arac.id} aracGuncelKm={arac.guncel_km} />
       )}
 
       <YakitFormDialog

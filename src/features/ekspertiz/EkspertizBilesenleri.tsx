@@ -1,250 +1,142 @@
 import * as React from 'react';
-import { ekspertizDurumEtiketiGetir, ekspertizParcaAdiGetir, EKSPERTIZ_DURUMLARI } from '@/core/sabitler';
-import type { EkspertizDurumu, EkspertizParcaKodu, EtkinTema } from '@/core/tipler';
-import { ekspertizHaritasiOlustur, ekspertizOzetiHesapla } from '@/calc/genelHesaplar';
+import {
+  Activity,
+  Car,
+  Cog,
+  Gauge,
+  Layers,
+  ShieldAlert,
+  ShieldCheck,
+  Wrench,
+} from 'lucide-react';
+import {
+  ekspertizHaritasiOlustur,
+  ekspertizMikronYorumla,
+  ekspertizOzetiHesapla,
+} from '@/calc/genelHesaplar';
+import { tlBicimlendir } from '@/calc/bicimlendir';
 import { HataDurumu, YuklemeDurumu } from '@/components/common/DurumVeBaslik';
-import { Badge, cn } from '@/components/ui/TemelOge';
-import { Button } from '@/components/ui/Button';
+import { KpiKarti } from '@/components/common/KpiKarti';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
+import { Badge, cn } from '@/components/ui/TemelOge';
+import { useToast } from '@/components/ui/ToastSistemi';
 import { METINLER } from '@/core/metinler';
-import { ekspertizParcaDurumuKaydet, useEkspertiz } from '@/data/aracEkRepo';
+import { EKSPERTIZ_DURUMLARI } from '@/core/sabitler';
+import type {
+  EkspertizDurumu,
+  EkspertizKaydi,
+  EkspertizKontrolDurumu,
+  EkspertizParcaKodu,
+} from '@/core/tipler';
+import {
+  ekspertizKontrolKalemiKaydet,
+  ekspertizParcaDurumuKaydet,
+  ekspertizRaporUstBilgiKaydet,
+  useEkspertiz,
+  useEkspertizRaporu,
+} from '@/data/aracEkRepo';
+import { EkspertizKontrolListesi } from '@/features/ekspertiz/EkspertizKontrolListesi';
+import { EkspertizParcaDuzenleyici } from '@/features/ekspertiz/EkspertizParcaDuzenleyici';
+import { EkspertizRaporUstBilgi } from '@/features/ekspertiz/EkspertizRaporUstBilgi';
+import { EkspertizSvgArac } from '@/features/ekspertiz/EkspertizSvgArac';
 import { useTema } from '@/features/tema/TemaSaglayici';
 
-export interface EkspertizSvgAracProps {
-  parcaDurumlari: Record<EkspertizParcaKodu, EkspertizDurumu>;
-  seciliParca: EkspertizParcaKodu;
-  etkinTema: EtkinTema;
-  onParcaSec: (parca: EkspertizParcaKodu) => void;
-}
-
-interface ParcaGeometri {
-  readonly kod: EkspertizParcaKodu;
-  readonly d: string;
-}
-
-/** 13 standart araç parçasının üstten görünüş vektör geometrileri (viewBox: 0 0 260 440). */
-const PARCA_GEOMETRILERI: readonly ParcaGeometri[] = [
-  {
-    kod: 'on_tampon',
-    d: 'M 72 20 Q 130 8 188 20 Q 204 26 208 44 L 52 44 Q 56 26 72 20 Z',
-  },
-  {
-    kod: 'kaput',
-    d: 'M 74 48 L 186 48 L 190 132 L 70 132 Z',
-  },
-  {
-    kod: 'tavan',
-    d: 'M 76 168 L 184 168 L 184 282 L 76 282 Z',
-  },
-  {
-    kod: 'bagaj',
-    d: 'M 72 316 L 188 316 L 184 392 L 76 392 Z',
-  },
-  {
-    kod: 'arka_tampon',
-    d: 'M 54 396 L 206 396 Q 202 418 184 424 Q 130 434 76 424 Q 58 418 54 396 Z',
-  },
-  {
-    kod: 'sol_on_camurluk',
-    d: 'M 48 48 L 68 48 L 66 138 L 40 138 Q 40 82 48 48 Z',
-  },
-  {
-    kod: 'sag_on_camurluk',
-    d: 'M 192 48 L 212 48 Q 220 82 220 138 L 194 138 Z',
-  },
-  {
-    kod: 'sol_on_kapi',
-    d: 'M 40 142 L 70 142 L 70 222 L 38 222 Z',
-  },
-  {
-    kod: 'sag_on_kapi',
-    d: 'M 190 142 L 220 142 L 222 222 L 190 222 Z',
-  },
-  {
-    kod: 'sol_arka_kapi',
-    d: 'M 38 226 L 70 226 L 70 306 L 40 306 Z',
-  },
-  {
-    kod: 'sag_arka_kapi',
-    d: 'M 190 226 L 222 226 L 220 306 L 190 306 Z',
-  },
-  {
-    kod: 'sol_arka_camurluk',
-    d: 'M 40 310 L 68 310 L 70 392 L 50 392 Q 40 356 40 310 Z',
-  },
-  {
-    kod: 'sag_arka_camurluk',
-    d: 'M 192 310 L 220 310 Q 220 356 210 392 L 190 392 Z',
-  },
-];
-
-/**
- * Parça durumuna ve etkin temaya göre SVG dolgu rengini döndürür.
- * Ne yapar: Orijinal, Boyalı (sarı/amber) ve Değişen (kırmızı) parçaları her iki temada net ayırt eder.
- * Neye bağlı: EkspertizDurumu ve EtkinTema değerlerine.
- * Nasıl çalışır: Açık ve koyu temaya özel yüksek kontrastlı dolgu kodlarını verir.
- */
-function parcaDolguRengi(durum: EkspertizDurumu, tema: EtkinTema): string {
-  if (durum === 'boyali') {
-    return tema === 'koyu' ? '#d97706' : '#fbbf24';
-  }
-  if (durum === 'degisen') {
-    return tema === 'koyu' ? '#dc2626' : '#ef4444';
-  }
-  return tema === 'koyu' ? '#1e293b' : '#e2e8f0';
-}
-
-/**
- * Etkileşimli üstten görünüş SVG araç ekspertiz şeması bileşeni.
- * Ne yapar: 13 standart araç parçasını çizerek dokunma veya klavye ile parça seçimi yaptırır.
- * Neye bağlı: PARCA_GEOMETRILERI, parcaDurumlari, seciliParca, etkinTema ve onParcaSec geri çağırımına.
- * Nasıl çalışır: Her parça erişilebilir buton rolü taşır; seçili parça Okyanus Mavisi kalın kenarlıkla vurgulanır.
- */
-export function EkspertizSvgArac({
-  parcaDurumlari,
-  seciliParca,
-  etkinTema,
-  onParcaSec,
-}: EkspertizSvgAracProps): React.ReactElement {
-  const camDolgu = etkinTema === 'koyu' ? '#0f172a' : '#cbd5e1';
-  const normalKenar = etkinTema === 'koyu' ? '#475569' : '#64748b';
-  const seciliKenar = etkinTema === 'koyu' ? '#38bdf8' : '#0369a1';
-  const yonMetin = etkinTema === 'koyu' ? '#94a3b8' : '#475569';
-
-  return (
-    <div className="flex flex-col items-center">
-      <svg
-        viewBox="0 0 260 448"
-        role="group"
-        aria-label="Üstten görünüş araç ekspertiz şeması"
-        className="w-full max-w-[260px] h-auto select-none"
-      >
-        <text
-          x="130"
-          y="10"
-          textAnchor="middle"
-          fontSize="10"
-          fontWeight="600"
-          fill={yonMetin}
-        >
-          ÖN
-        </text>
-        <text
-          x="130"
-          y="445"
-          textAnchor="middle"
-          fontSize="10"
-          fontWeight="600"
-          fill={yonMetin}
-        >
-          ARKA
-        </text>
-
-        {/* Ön ve arka camlar (dekoratif, tıklanmaz) */}
-        <path
-          d="M 74 136 L 186 136 L 180 164 L 80 164 Z"
-          fill={camDolgu}
-          stroke={normalKenar}
-          strokeWidth="1.2"
-          pointerEvents="none"
-        />
-        <path
-          d="M 80 286 L 180 286 L 186 312 L 74 312 Z"
-          fill={camDolgu}
-          stroke={normalKenar}
-          strokeWidth="1.2"
-          pointerEvents="none"
-        />
-
-        {/* 13 Etkileşimli Kaporta Parçası */}
-        {PARCA_GEOMETRILERI.map((parca) => {
-          const durum = parcaDurumlari[parca.kod];
-          const seciliMi = seciliParca === parca.kod;
-          const parcaAdi = ekspertizParcaAdiGetir(parca.kod);
-          const durumAdi = ekspertizDurumEtiketiGetir(durum);
-
-          return (
-            <path
-              key={parca.kod}
-              d={parca.d}
-              role="button"
-              tabIndex={0}
-              aria-label={`${parcaAdi}: ${durumAdi}`}
-              aria-pressed={seciliMi}
-              fill={parcaDolguRengi(durum, etkinTema)}
-              stroke={seciliMi ? seciliKenar : normalKenar}
-              strokeWidth={seciliMi ? 3.2 : 1.5}
-              strokeLinejoin="round"
-              onClick={() => onParcaSec(parca.kod)}
-              onKeyDown={(olay) => {
-                if (olay.key === 'Enter' || olay.key === ' ') {
-                  olay.preventDefault();
-                  onParcaSec(parca.kod);
-                }
-              }}
-              className="cursor-pointer transition-opacity duration-150 hover:opacity-85 focus:outline-none"
-            >
-              <title>{`${parcaAdi} (${durumAdi})`}</title>
-            </path>
-          );
-        })}
-      </svg>
-    </div>
-  );
-}
+export { EkspertizSvgArac } from '@/features/ekspertiz/EkspertizSvgArac';
 
 export interface EkspertizBolumuProps {
   aracId: number;
+  aracGuncelKm?: number;
 }
 
+type EkspertizAltSekme =
+  | 'kaporta'
+  | 'motor_mekanik'
+  | 'sasi_podye_direk'
+  | 'alt_takim_elektronik';
+
 /**
- * Bir aracın üstten görünüş SVG ekspertiz şemasını ve parça durum seçimini yöneten bölüm bileşeni.
- * Ne yapar: Parçaya dokunulduğunda Orijinal / Boyalı / Değişen seçim düğmelerini sunar ve Dexie v2'ye kaydeder.
- * Neye bağlı: useEkspertiz, ekspertizParcaDurumuKaydet, EkspertizSvgArac ve useTema bağlamına.
- * Nasıl çalışır: Renklerle birlikte sayısal özet ve metin etiketlerini göstererek tam erişilebilirlik sağlar.
+ * Bir aracın tam kapsamlı ekspertizini (KPI, 13 parçalı gerçekçi SVG şeması, mikron, Tramer ve uzman kontrol sekmeleri) yöneten ana bölüm.
+ * Ne yapar: Kaporta/boya, Motor/Mekanik, Şasi/Podye/Direkler (marşpiyel dahil) ve Alt Takım/Elektronik verilerini tek merkezde sunar.
+ * Neye bağlı: useEkspertiz, useEkspertizRaporu, EkspertizSvgArac, EkspertizParcaDuzenleyici, EkspertizRaporUstBilgi ve EkspertizKontrolListesi bileşenlerine.
+ * Nasıl çalışır: Her kayıt değişiminde Dexie v3'e yazar, kondisyon puanını canlı hesaplar ve Toast geri bildirimi gösterir.
  */
 export function EkspertizBolumu({
   aracId,
+  aracGuncelKm = 0,
 }: EkspertizBolumuProps): React.ReactElement {
   const { etkinTema } = useTema();
+  const toast = useToast();
   const [yenilemeAnahtari, setYenilemeAnahtari] = React.useState(0);
-  const { veri: kayitlar, yukleniyor, hata } = useEkspertiz(
-    aracId,
-    yenilemeAnahtari,
-  );
-
+  const [altSekme, setAltSekme] = React.useState<EkspertizAltSekme>('kaporta');
   const [seciliParca, setSeciliParca] =
     React.useState<EkspertizParcaKodu>('kaput');
-  const [kayitHatasi, setKayitHatasi] = React.useState<string | null>(null);
+
+  const {
+    veri: kayitlar,
+    yukleniyor: parcalarYukleniyor,
+    hata: parcalarHata,
+  } = useEkspertiz(aracId, yenilemeAnahtari);
+  const {
+    veri: rapor,
+    yukleniyor: raporYukleniyor,
+    hata: raporHata,
+  } = useEkspertizRaporu(aracId, yenilemeAnahtari);
 
   const parcaHaritasi = React.useMemo(
     () => ekspertizHaritasiOlustur(kayitlar),
     [kayitlar],
   );
+
+  const parcaKayitHaritasi = React.useMemo(() => {
+    const harita: Partial<Record<EkspertizParcaKodu, EkspertizKaydi>> = {};
+    for (const kayit of kayitlar) {
+      harita[kayit.parca] = kayit;
+    }
+    return harita;
+  }, [kayitlar]);
+
   const ozet = React.useMemo(
-    () => ekspertizOzetiHesapla(kayitlar),
-    [kayitlar],
+    () => ekspertizOzetiHesapla(kayitlar, rapor),
+    [kayitlar, rapor],
   );
 
-  const seciliDurum = parcaHaritasi[seciliParca];
+  const mikronYorum = ekspertizMikronYorumla(ozet.ortalamaMikron);
 
-  const durumDegistir = async (yeniDurum: EkspertizDurumu): Promise<void> => {
-    setKayitHatasi(null);
-    try {
-      await ekspertizParcaDurumuKaydet(aracId, seciliParca, yeniDurum);
-    } catch (yakalanan) {
-      setKayitHatasi(
-        yakalanan instanceof Error
-          ? yakalanan.message
-          : METINLER.genel.beklenmeyenHata,
-      );
-    }
+  const parcaKaydet = async (
+    parca: EkspertizParcaKodu,
+    durum: EkspertizDurumu,
+    mikron: number | null,
+    not: string,
+  ): Promise<void> => {
+    await ekspertizParcaDurumuKaydet(aracId, parca, durum, { mikron, not });
+    toast.basari(METINLER.ekspertiz.parcaKaydedildi);
   };
 
-  if (yukleniyor) {
-    return <YuklemeDurumu kartSayisi={1} />;
+  const raporUstBilgiKaydet = async (veri: {
+    tarih: string;
+    firma: string;
+    km: number | null;
+    tramer_tutari: number | null;
+    genel_not: string;
+  }): Promise<void> => {
+    await ekspertizRaporUstBilgiKaydet(aracId, veri);
+    toast.basari(METINLER.ekspertiz.raporBilgisiKaydedildi);
+  };
+
+  const kontrolKalemiKaydet = async (
+    kod: string,
+    durum: EkspertizKontrolDurumu,
+    not?: string,
+  ): Promise<void> => {
+    await ekspertizKontrolKalemiKaydet(aracId, kod, durum, not);
+    toast.basari(METINLER.ekspertiz.kontrolKaydedildi);
+  };
+
+  if (parcalarYukleniyor || raporYukleniyor) {
+    return <YuklemeDurumu kartSayisi={2} />;
   }
 
+  const hata = parcalarHata ?? raporHata;
   if (hata) {
     return (
       <HataDurumu
@@ -254,133 +146,227 @@ export function EkspertizBolumu({
     );
   }
 
+  const puanTonu =
+    ozet.kondisyonPuani >= 85
+      ? 'success'
+      : ozet.kondisyonPuani >= 65
+        ? 'warning'
+        : 'danger';
+
+  const islemliToplam =
+    ozet.lokalBoyaliSayisi +
+    ozet.boyaliSayisi +
+    ozet.sokTakSayisi +
+    ozet.degisenSayisi;
+
+  const altSekmeler: readonly {
+    id: EkspertizAltSekme;
+    etiket: string;
+    ikon: React.ReactNode;
+  }[] = [
+    {
+      id: 'kaporta',
+      etiket: 'Kaporta & Boya',
+      ikon: <Car className="h-4 w-4" aria-hidden="true" />,
+    },
+    {
+      id: 'motor_mekanik',
+      etiket: 'Motor & Mekanik',
+      ikon: <Cog className="h-4 w-4" aria-hidden="true" />,
+    },
+    {
+      id: 'sasi_podye_direk',
+      etiket: 'Şasi, Podye & Direkler',
+      ikon: <Layers className="h-4 w-4" aria-hidden="true" />,
+    },
+    {
+      id: 'alt_takim_elektronik',
+      etiket: 'Alt Takım & Elektronik',
+      ikon: <Wrench className="h-4 w-4" aria-hidden="true" />,
+    },
+  ];
+
+  const durumSayilari: Record<EkspertizDurumu, number> = {
+    orijinal: ozet.orijinalSayisi,
+    lokal_boyali: ozet.lokalBoyaliSayisi,
+    boyali: ozet.boyaliSayisi,
+    sok_tak: ozet.sokTakSayisi,
+    degisen: ozet.degisenSayisi,
+  };
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{METINLER.ekspertiz.baslik}</CardTitle>
-        <CardDescription>{METINLER.ekspertiz.aciklama}</CardDescription>
-      </CardHeader>
+    <div className="space-y-5">
+      {/* Üst KPI Özet Şeridi */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <KpiKarti
+          baslik="Kondisyon Puanı"
+          deger={`${ozet.kondisyonPuani} / 100`}
+          altMetin={
+            ozet.kondisyonPuani >= 85
+              ? 'Çok iyi genel durum'
+              : ozet.kondisyonPuani >= 65
+                ? 'Orta / işlemli durum'
+                : 'Yoğun işlem veya kusur'
+          }
+          ton={puanTonu}
+          ipucuMetni={METINLER.ekspertiz.puanIpucu}
+          ikon={<ShieldCheck className="h-5 w-5" />}
+        />
 
-      <CardContent className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
-        <div className="flex flex-col items-center gap-4">
-          <EkspertizSvgArac
-            parcaDurumlari={parcaHaritasi}
-            seciliParca={seciliParca}
-            etkinTema={etkinTema}
-            onParcaSec={setSeciliParca}
-          />
+        <KpiKarti
+          baslik="Kaporta Orijinallik"
+          deger={`${ozet.orijinalSayisi} / 13`}
+          altMetin={
+            islemliToplam === 0
+              ? 'Tamamı orijinal'
+              : `${islemliToplam} parçada işlem var`
+          }
+          ton={islemliToplam === 0 ? 'success' : 'info'}
+          ikon={<Activity className="h-5 w-5" />}
+        />
 
-          <div className="flex flex-wrap items-center justify-center gap-3 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                className="h-3 w-3 rounded-sm border border-border bg-slate-200 dark:bg-slate-700"
-                aria-hidden="true"
-              />
-              Orijinal ({ozet.orijinalSayisi})
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                className="h-3 w-3 rounded-sm bg-amber-400 dark:bg-amber-600"
-                aria-hidden="true"
-              />
-              Boyalı ({ozet.boyaliSayisi})
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                className="h-3 w-3 rounded-sm bg-red-500 dark:bg-red-600"
-                aria-hidden="true"
-              />
-              Değişen ({ozet.degisenSayisi})
-            </span>
-          </div>
-        </div>
+        <KpiKarti
+          baslik="Tramer Kaydı"
+          deger={
+            rapor?.tramer_tutari === null || rapor?.tramer_tutari === undefined
+              ? 'Girilmedi'
+              : rapor.tramer_tutari === 0
+                ? '0 ₺'
+                : tlBicimlendir(rapor.tramer_tutari)
+          }
+          altMetin={
+            rapor?.tramer_tutari === 0
+              ? 'Hasar kayıtsız'
+              : rapor?.tramer_tutari
+                ? 'Toplam SBM hasar tutarı'
+                : 'Rapor bilgisinden ekleyin'
+          }
+          ton={
+            rapor?.tramer_tutari && rapor.tramer_tutari > 0
+              ? 'warning'
+              : 'neutral'
+          }
+          ipucuMetni={METINLER.ekspertiz.tramerIpucu}
+          ikon={<ShieldAlert className="h-5 w-5" />}
+        />
 
-        <div className="space-y-4 min-w-0">
-          <div className="rounded-2xl border border-primary/30 bg-secondary/45 p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-xs font-medium text-muted-foreground">
-                  {METINLER.ekspertiz.seciliParcaEtiket}
-                </p>
-                <p className="text-base font-bold text-foreground">
-                  {ekspertizParcaAdiGetir(seciliParca)}
-                </p>
-              </div>
-              <Badge variant="outline">
-                {ekspertizDurumEtiketiGetir(seciliDurum)}
-              </Badge>
-            </div>
+        <KpiKarti
+          baslik="Ort. Boya Kalınlığı"
+          deger={
+            ozet.ortalamaMikron !== null ? `${ozet.ortalamaMikron} µm` : '—'
+          }
+          altMetin={
+            ozet.mikronOlculenSayisi > 0
+              ? `${ozet.mikronOlculenSayisi} parça ölçüldü`
+              : 'Henüz mikron girilmedi'
+          }
+          ton={mikronYorum ? mikronYorum.seviye : 'neutral'}
+          ipucuMetni={METINLER.ekspertiz.mikronIpucu}
+          rozet={
+            mikronYorum ? (
+              <Badge variant={mikronYorum.seviye}>{mikronYorum.etiket}</Badge>
+            ) : undefined
+          }
+          ikon={<Gauge className="h-5 w-5" />}
+        />
+      </div>
 
-            <div
-              role="group"
-              aria-label={`${ekspertizParcaAdiGetir(seciliParca)} durum seçimi`}
-              className="grid grid-cols-3 gap-2"
+      {/* Ekspertiz Rapor Üst Bilgileri ve Tramer */}
+      <EkspertizRaporUstBilgi
+        rapor={rapor}
+        varsayilanKm={aracGuncelKm}
+        onKaydet={raporUstBilgiKaydet}
+      />
+
+      {/* Alt Sekmeler */}
+      <div
+        role="tablist"
+        aria-label="Ekspertiz bölümleri"
+        className="flex flex-wrap gap-2"
+      >
+        {altSekmeler.map((oge) => {
+          const aktif = oge.id === altSekme;
+          return (
+            <button
+              key={oge.id}
+              type="button"
+              role="tab"
+              aria-selected={aktif}
+              onClick={() => setAltSekme(oge.id)}
+              className={cn(
+                'inline-flex min-h-11 items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                aktif
+                  ? 'border-primary bg-primary text-primary-foreground shadow-xs'
+                  : 'border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground',
+              )}
             >
-              {EKSPERTIZ_DURUMLARI.map((durum) => {
-                const aktif = seciliDurum === durum.deger;
-                return (
-                  <Button
+              {oge.ikon}
+              <span>{oge.etiket}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Aktif Alt Sekme İçeriği */}
+      {altSekme === 'kaporta' ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{METINLER.ekspertiz.baslik}</CardTitle>
+            <CardDescription>{METINLER.ekspertiz.aciklama}</CardDescription>
+          </CardHeader>
+
+          <CardContent className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+            {/* Sol: Gerçekçi 13 Parçalı SVG Şeması ve 5'li Lejant */}
+            <div className="flex flex-col items-center gap-4 rounded-2xl border border-border/80 bg-secondary/25 p-4 sm:p-5 lg:col-span-5">
+              <EkspertizSvgArac
+                parcaDurumlari={parcaHaritasi}
+                parcaKayitHaritasi={parcaKayitHaritasi}
+                seciliParca={seciliParca}
+                etkinTema={etkinTema}
+                onParcaSec={setSeciliParca}
+              />
+
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1 text-xs">
+                {EKSPERTIZ_DURUMLARI.map((durum) => (
+                  <span
                     key={durum.deger}
-                    type="button"
-                    size="sm"
-                    variant={aktif ? 'default' : 'outline'}
-                    aria-pressed={aktif}
-                    className={cn(
-                      'w-full px-2',
-                      aktif &&
-                        durum.deger === 'boyali' &&
-                        'bg-amber-500 text-slate-950 hover:bg-amber-500/90',
-                      aktif &&
-                        durum.deger === 'degisen' &&
-                        'bg-destructive text-destructive-foreground',
-                    )}
-                    onClick={() => {
-                      void durumDegistir(durum.deger);
-                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-card px-2.5 py-1 font-medium text-foreground"
                   >
-                    {durum.etiket}
-                  </Button>
-                );
-              })}
+                    <span
+                      className="h-2.5 w-2.5 rounded-full shrink-0"
+                      style={{
+                        backgroundColor:
+                          etkinTema === 'koyu' ? durum.renkKoyu : durum.renkAcik,
+                      }}
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {durum.etiket} ({durumSayilari[durum.deger]})
+                    </span>
+                  </span>
+                ))}
+              </div>
             </div>
 
-            {kayitHatasi && (
-              <p role="alert" className="text-xs font-medium text-destructive">
-                {kayitHatasi}
-              </p>
-            )}
-          </div>
-
-          <div className="rounded-2xl border border-border p-4 space-y-2 text-xs">
-            <p className="font-semibold text-foreground">İşlem Görmüş Parçalar</p>
-            {ozet.boyaliParcalar.length === 0 &&
-            ozet.degisenParcalar.length === 0 ? (
-              <p className="text-muted-foreground">
-                {METINLER.ekspertiz.tumOrijinalNot}
-              </p>
-            ) : (
-              <div className="space-y-1.5 text-muted-foreground">
-                {ozet.boyaliParcalar.length > 0 && (
-                  <p>
-                    <span className="font-semibold text-amber-700 dark:text-amber-300">
-                      Boyalı:
-                    </span>{' '}
-                    {ozet.boyaliParcalar.map(ekspertizParcaAdiGetir).join(', ')}
-                  </p>
-                )}
-                {ozet.degisenParcalar.length > 0 && (
-                  <p>
-                    <span className="font-semibold text-red-700 dark:text-red-300">
-                      Değişen:
-                    </span>{' '}
-                    {ozet.degisenParcalar.map(ekspertizParcaAdiGetir).join(', ')}
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+            {/* Sağ: Parça Düzenleyici + 13 Parça Listesi */}
+            <div className="lg:col-span-7 min-w-0">
+              <EkspertizParcaDuzenleyici
+                seciliParca={seciliParca}
+                parcaDurumlari={parcaHaritasi}
+                parcaKayitHaritasi={parcaKayitHaritasi}
+                onParcaSec={setSeciliParca}
+                onParcaKaydet={parcaKaydet}
+              />
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <EkspertizKontrolListesi
+          kategori={altSekme}
+          kontroller={rapor?.kontroller ?? {}}
+          onKalemKaydet={kontrolKalemiKaydet}
+        />
+      )}
+    </div>
   );
 }

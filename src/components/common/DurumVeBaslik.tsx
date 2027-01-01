@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import { Bell, Car, ChartColumn, FileText, Fuel, Home, Settings, Wrench, AlertCircle } from 'lucide-react';
+import { Bell, Car, ChartColumn, FileText, Fuel, Home, Settings, ShieldCheck, Wrench, AlertCircle } from 'lucide-react';
 import type { IkonAnahtari } from '@/core/tipler';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent } from '@/components/ui/Card';
@@ -35,6 +35,8 @@ export function Ikon({ ad, className = 'h-5 w-5' }: IkonProps): React.ReactEleme
       return <FileText className={className} aria-hidden="true" />;
     case 'settings':
       return <Settings className={className} aria-hidden="true" />;
+    case 'shield':
+      return <ShieldCheck className={className} aria-hidden="true" />;
   }
 }
 

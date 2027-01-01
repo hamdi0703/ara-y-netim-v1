@@ -2,7 +2,7 @@ import JSZip from 'jszip';
 import { METINLER } from '@/core/metinler';
 import { YEDEK_AYARLARI } from '@/core/sabitler';
 import { yedekJsonSemasi } from '@/core/semalar';
-import type { Belge, DogrulanmisYedek, YedekBelgeMeta, YedekJsonVerisi } from '@/core/tipler';
+import type { Arac, Belge, DogrulanmisYedek, YedekAracMeta, YedekBelgeMeta, YedekJsonVerisi } from '@/core/tipler';
 import { db } from '@/data/db';
 
 /**
@@ -21,35 +21,87 @@ function guvenliYedekDosyaYolu(id: number, ad: string): string {
 }
 
 /**
- * Tüm 6 Dexie tablosunu ve belge Blob dosyalarını şema sürümüyle birlikte tek bir ZIP arşivine paketler.
+ * Araç fotoğrafı için MIME tipine uygun güvenli ZIP dosya yolu üretir.
+ * Ne yapar: Araç fotoğraflarını `arac_fotograflari/` klasöründe çakışmasız saklamak için yol oluşturur.
+ * Neye bağlı: YEDEK_AYARLARI.aracFotograflariKlasoru sabitine.
+ * Nasıl çalışır: MIME tipinden uzantı belirleyip `arac_fotograflari/arac-<id>.<uzanti>` döndürür.
+ */
+function guvenliAracFotografYolu(aracId: number, mimeTipi: string): string {
+  const uzanti =
+    mimeTipi === 'image/png'
+      ? 'png'
+      : mimeTipi === 'image/webp'
+        ? 'webp'
+        : 'jpg';
+  return `${YEDEK_AYARLARI.aracFotograflariKlasoru}/arac-${aracId}.${uzanti}`;
+}
+
+/**
+ * Tüm 7 Dexie tablosunu, araç fotoğraflarını ve belge Blob dosyalarını şema sürümü 3 ile tek bir ZIP arşivine paketler.
  * Ne yapar: Tam yerel yedek dosyası (.zip) üretir.
  * Neye bağlı: jszip, src/data/db.ts ve YEDEK_AYARLARI sabitlerine.
- * Nasıl çalışır: Tüm tabloları tutarlı okur, `yedek.json` ve `dosyalar/*` girdilerini sıkıştırıp Blob döndürür.
+ * Nasıl çalışır: Tüm tabloları tutarlı okur, `yedek.json`, `dosyalar/*` ve `arac_fotograflari/*` girdilerini sıkıştırıp Blob döndürür.
  */
 export async function yedekZipOlustur(): Promise<Blob> {
-  const [araclar, yakitKayitlari, masraflar, hatirlatmalar, belgeler, ekspertiz] =
-    await db.transaction(
-      'r',
-      [
-        db.araclar,
-        db.yakit_kayitlari,
-        db.masraflar,
-        db.hatirlatmalar,
-        db.belgeler,
-        db.ekspertiz,
-      ],
-      async () =>
-        Promise.all([
-          db.araclar.toArray(),
-          db.yakit_kayitlari.toArray(),
-          db.masraflar.toArray(),
-          db.hatirlatmalar.toArray(),
-          db.belgeler.toArray(),
-          db.ekspertiz.toArray(),
-        ]),
-    );
+  const [
+    araclar,
+    yakitKayitlari,
+    masraflar,
+    hatirlatmalar,
+    belgeler,
+    ekspertiz,
+    ekspertizRaporlari,
+  ] = await db.transaction(
+    'r',
+    [
+      db.araclar,
+      db.yakit_kayitlari,
+      db.masraflar,
+      db.hatirlatmalar,
+      db.belgeler,
+      db.ekspertiz,
+      db.ekspertiz_raporlari,
+    ],
+    async () =>
+      Promise.all([
+        db.araclar.toArray(),
+        db.yakit_kayitlari.toArray(),
+        db.masraflar.toArray(),
+        db.hatirlatmalar.toArray(),
+        db.belgeler.toArray(),
+        db.ekspertiz.toArray(),
+        db.ekspertiz_raporlari.toArray(),
+      ]),
+  );
 
   const zip = new JSZip();
+  const aracMetaListesi: YedekAracMeta[] = [];
+
+  for (const arac of araclar) {
+    const meta: YedekAracMeta = {
+      id: arac.id,
+      marka: arac.marka,
+      model: arac.model,
+      yil: arac.yil,
+      plaka: arac.plaka,
+      yakit_turu: arac.yakit_turu,
+      guncel_km: arac.guncel_km,
+      ...(arac.kasa_tipi ? { kasa_tipi: arac.kasa_tipi } : {}),
+      ...(arac.renk ? { renk: arac.renk } : {}),
+    };
+
+    if (arac.fotograf && arac.fotograf.size > 0) {
+      const mimeTipi = arac.fotograf.type || 'image/jpeg';
+      const fotografYolu = guvenliAracFotografYolu(arac.id, mimeTipi);
+      const tampon = await arac.fotograf.arrayBuffer();
+      zip.file(fotografYolu, tampon);
+      meta.fotografYolu = fotografYolu;
+      meta.fotografMimeTipi = mimeTipi;
+    }
+
+    aracMetaListesi.push(meta);
+  }
+
   const belgeMetaListesi: YedekBelgeMeta[] = [];
 
   for (const belge of belgeler) {
@@ -72,12 +124,13 @@ export async function yedekZipOlustur(): Promise<Blob> {
     semaSurumu: YEDEK_AYARLARI.semaSurumu,
     olusturulmaTarihi: new Date().toISOString(),
     tablolar: {
-      araclar,
+      araclar: aracMetaListesi,
       yakit_kayitlari: yakitKayitlari,
       masraflar,
       hatirlatmalar,
       belgeler: belgeMetaListesi,
       ekspertiz,
+      ekspertiz_raporlari: ekspertizRaporlari,
     },
   };
 
@@ -96,8 +149,8 @@ export async function yedekZipOlustur(): Promise<Blob> {
 }
 
 /**
- * Seçilen ZIP yedek dosyasını veritabanına dokunmadan bellekte eksiksiz doğrular.
- * Ne yapar: ZIP yapısını, `yedek.json` şema sürümünü, Zod şemasını ve belge dosyalarının varlığını kontrol eder.
+ * Seçilen ZIP yedek dosyasını veritabanına dokunmadan bellekte eksiksiz doğrular (v1, v2 ve v3 uyumlu).
+ * Ne yapar: ZIP yapısını, `yedek.json` şema sürümünü, Zod şemasını, araç fotoğraflarını ve belge dosyalarının varlığını kontrol eder.
  * Neye bağlı: jszip, yedekJsonSemasi ve METINLER.yedekleme sabitlerine.
  * Nasıl çalışır: Herhangi bir bozukluk veya eksik dosyada mevcut veriye dokunmadan anlaşılır Türkçe hata fırlatır.
  */
@@ -152,10 +205,39 @@ export async function yedekZipDogrula(
     tablolar.masraflar.every((k) => aracIdSeti.has(k.arac_id)) &&
     tablolar.hatirlatmalar.every((k) => aracIdSeti.has(k.arac_id)) &&
     tablolar.belgeler.every((k) => aracIdSeti.has(k.arac_id)) &&
-    tablolar.ekspertiz.every((k) => aracIdSeti.has(k.arac_id));
+    tablolar.ekspertiz.every((k) => aracIdSeti.has(k.arac_id)) &&
+    tablolar.ekspertiz_raporlari.every((k) => aracIdSeti.has(k.arac_id));
 
   if (!referanslarGecerli) {
     throw new Error(METINLER.yedekleme.bozukZipHata);
+  }
+
+  // Araç fotoğraflarını bellekte Blob olarak hazırla
+  const hazirAraclar: Arac[] = [];
+  for (const meta of tablolar.araclar) {
+    let fotograf: Blob | undefined;
+    if (meta.fotografYolu) {
+      const fotoGirdisi = zip.file(meta.fotografYolu);
+      if (!fotoGirdisi) {
+        throw new Error(METINLER.yedekleme.eksikBelgeDosyasiHata);
+      }
+      const fotoTampon = await fotoGirdisi.async('arraybuffer');
+      fotograf = new Blob([fotoTampon], {
+        type: meta.fotografMimeTipi || 'image/jpeg',
+      });
+    }
+    hazirAraclar.push({
+      id: meta.id,
+      marka: meta.marka,
+      model: meta.model,
+      yil: meta.yil,
+      plaka: meta.plaka,
+      yakit_turu: meta.yakit_turu,
+      guncel_km: meta.guncel_km,
+      ...(meta.kasa_tipi ? { kasa_tipi: meta.kasa_tipi } : {}),
+      ...(meta.renk ? { renk: meta.renk } : {}),
+      ...(fotograf ? { fotograf } : {}),
+    });
   }
 
   // Tüm belge dosyalarını veritabanı transaction'ından ÖNCE bellekte Blob olarak hazırla
@@ -182,18 +264,19 @@ export async function yedekZipDogrula(
   return {
     semaSurumu,
     olusturulmaTarihi,
-    araclar: tablolar.araclar,
+    araclar: hazirAraclar,
     yakit_kayitlari: tablolar.yakit_kayitlari,
     masraflar: tablolar.masraflar,
     hatirlatmalar: tablolar.hatirlatmalar,
     belgeler: hazirBelgeler,
     ekspertiz: tablolar.ekspertiz,
+    ekspertiz_raporlari: tablolar.ekspertiz_raporlari,
   };
 }
 
 /**
- * Doğrulanmış yedeği tüm 6 tabloya tek bir atomik Dexie işlemi (transaction) içinde geri yükler.
- * Ne yapar: Mevcut verileri temizler ve yedekteki tüm kayıtlar ile belge dosyalarını tek işlemde yazar.
+ * Doğrulanmış yedeği tüm 7 tabloya tek bir atomik Dexie işlemi (transaction) içinde geri yükler.
+ * Ne yapar: Mevcut verileri temizler ve yedekteki tüm kayıtlar ile belge/fotoğraf dosyalarını tek işlemde yazar.
  * Neye bağlı: src/data/db.ts ve DogrulanmisYedek nesnesine.
  * Nasıl çalışır: Yazım sırasında hata oluşursa Dexie transaction'ı geri alır ve mevcut veriler hiç değişmez.
  */
@@ -209,6 +292,7 @@ export async function yedekVerisiniGeriYukle(
       db.hatirlatmalar,
       db.belgeler,
       db.ekspertiz,
+      db.ekspertiz_raporlari,
     ],
     async () => {
       await db.araclar.clear();
@@ -217,6 +301,7 @@ export async function yedekVerisiniGeriYukle(
       await db.hatirlatmalar.clear();
       await db.belgeler.clear();
       await db.ekspertiz.clear();
+      await db.ekspertiz_raporlari.clear();
 
       if (yedek.araclar.length > 0) {
         await db.araclar.bulkPut(yedek.araclar);
@@ -236,15 +321,18 @@ export async function yedekVerisiniGeriYukle(
       if (yedek.ekspertiz.length > 0) {
         await db.ekspertiz.bulkPut(yedek.ekspertiz);
       }
+      if (yedek.ekspertiz_raporlari.length > 0) {
+        await db.ekspertiz_raporlari.bulkPut(yedek.ekspertiz_raporlari);
+      }
     },
   );
 }
 
 /**
- * Veritabanındaki tüm 6 tablonun içeriğini atomik işlemle temizler.
+ * Veritabanındaki tüm 7 tablonun içeriğini atomik işlemle temizler.
  * Ne yapar: Test senaryoları ve tam sıfırlama işlemleri için tüm kayıtları siler.
  * Neye bağlı: src/data/db.ts tablolarına.
- * Nasıl çalışır: Tek `rw` transaction içinde 6 tabloyu boşaltır.
+ * Nasıl çalışır: Tek `rw` transaction içinde 7 tabloyu boşaltır.
  */
 export async function tumVerileriSifirla(): Promise<void> {
   await db.transaction(
@@ -256,6 +344,7 @@ export async function tumVerileriSifirla(): Promise<void> {
       db.hatirlatmalar,
       db.belgeler,
       db.ekspertiz,
+      db.ekspertiz_raporlari,
     ],
     async () => {
       await db.araclar.clear();
@@ -264,6 +353,7 @@ export async function tumVerileriSifirla(): Promise<void> {
       await db.hatirlatmalar.clear();
       await db.belgeler.clear();
       await db.ekspertiz.clear();
+      await db.ekspertiz_raporlari.clear();
     },
   );
 }

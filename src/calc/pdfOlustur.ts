@@ -4,8 +4,8 @@ import { jsPDF } from 'jspdf';
 import { aracTamAdiOlustur, kmBicimlendir, ekspertizOzetiHesapla } from '@/calc/genelHesaplar';
 import { bugunIsoTarih, kmBasiMaliyetBicimlendir, litreBicimlendir, tarihBicimlendir, tlBicimlendir, tuketimBicimlendir } from '@/calc/bicimlendir';
 import { yakitTuketimiHesapla } from '@/calc/tuketimHesaplari';
-import { UYGULAMA_BILGISI, ekspertizParcaAdiGetir, masrafKategorisiEtiketiGetir, yakitTuruEtiketiGetir } from '@/core/sabitler';
-import type { Arac, EkspertizKaydi, Masraf, YakitKaydi } from '@/core/tipler';
+import { UYGULAMA_BILGISI, aracRengiBilgisiGetir, EKSPERTIZ_KONTROL_SABLONLARI, ekspertizDurumEtiketiGetir, ekspertizKontrolDurumEtiketiGetir, ekspertizParcaAdiGetir, kasaTipiEtiketiGetir, masrafKategorisiEtiketiGetir, yakitTuruEtiketiGetir } from '@/core/sabitler';
+import type { Arac, EkspertizKaydi, EkspertizRaporu, Masraf, YakitKaydi } from '@/core/tipler';
 
 export interface PdfGomuluFontlar {
   normalBase64: string;
@@ -17,6 +17,7 @@ export interface AracPdfVerisi {
   yakitKayitlari: readonly YakitKaydi[];
   masraflar: readonly Masraf[];
   ekspertiz: readonly EkspertizKaydi[];
+  ekspertizRaporu?: EkspertizRaporu | null;
   olusturmaTarihiIso?: string;
 }
 
@@ -134,9 +135,11 @@ export async function aracGecmisiPdfOlustur(
 
   // 1. Araç Bilgileri
   bolumBasligi('1. Araç Bilgileri');
+  const renkBilgisi = aracRengiBilgisiGetir(veri.arac.renk);
   const bilgiSatirlari = [
     `Araç: ${aracAdi} (${veri.arac.yil})`,
     `Plaka: ${veri.arac.plaka || 'Girilmedi'}`,
+    `Kasa Tipi: ${kasaTipiEtiketiGetir(veri.arac.kasa_tipi)}${renkBilgisi ? ` | Renk: ${renkBilgisi.etiket}` : ''}`,
     `Yakıt Türü: ${yakitTuruEtiketiGetir(veri.arac.yakit_turu)}`,
     `Güncel Kilometre: ${kmBicimlendir(veri.arac.guncel_km)}`,
   ];
@@ -179,28 +182,107 @@ export async function aracGecmisiPdfOlustur(
   }
 
   // 3. Ekspertiz Özeti
-  bolumBasligi('3. Kaporta / Boya Ekspertiz Durumu');
-  const ekspertizOzeti = ekspertizOzetiHesapla(veri.ekspertiz);
-  doc.text(
-    `Orijinal: ${ekspertizOzeti.orijinalSayisi} parça | Boyalı: ${ekspertizOzeti.boyaliSayisi} parça | Değişen: ${ekspertizOzeti.degisenSayisi} parça`,
-    solKenar,
-    y,
+  bolumBasligi('3. Detaylı Ekspertiz Durumu');
+  const ekspertizOzeti = ekspertizOzetiHesapla(
+    veri.ekspertiz,
+    veri.ekspertizRaporu,
   );
-  y += 5.5;
+  const ozetSatiri = `Kondisyon Puanı: ${ekspertizOzeti.kondisyonPuani}/100 | Orijinal: ${ekspertizOzeti.orijinalSayisi} | Lokal Boyalı: ${ekspertizOzeti.lokalBoyaliSayisi} | Boyalı: ${ekspertizOzeti.boyaliSayisi} | Sök-Tak: ${ekspertizOzeti.sokTakSayisi} | Değişen: ${ekspertizOzeti.degisenSayisi}`;
+  const ozetSarilmis = doc.splitTextToSize(ozetSatiri, icerikGenislik) as string[];
+  sayfaKontrol(ozetSarilmis.length * 5);
+  doc.text(ozetSarilmis, solKenar, y);
+  y += ozetSarilmis.length * 5 + 1;
 
-  if (ekspertizOzeti.boyaliParcalar.length > 0) {
-    const boyaliMetin = `Boyalı Parçalar: ${ekspertizOzeti.boyaliParcalar.map(ekspertizParcaAdiGetir).join(', ')}`;
-    const satirlar = doc.splitTextToSize(boyaliMetin, icerikGenislik) as string[];
-    sayfaKontrol(satirlar.length * 5);
-    doc.text(satirlar, solKenar, y);
-    y += satirlar.length * 5 + 1;
+  if (ekspertizOzeti.ortalamaMikron !== null) {
+    sayfaKontrol(6);
+    doc.text(
+      `Ortalama Boya Kalınlığı: ${ekspertizOzeti.ortalamaMikron} µm (${ekspertizOzeti.mikronOlculenSayisi} parça ölçüldü)`,
+      solKenar,
+      y,
+    );
+    y += 5.5;
   }
-  if (ekspertizOzeti.degisenParcalar.length > 0) {
-    const degisenMetin = `Değişen Parçalar: ${ekspertizOzeti.degisenParcalar.map(ekspertizParcaAdiGetir).join(', ')}`;
-    const satirlar = doc.splitTextToSize(degisenMetin, icerikGenislik) as string[];
-    sayfaKontrol(satirlar.length * 5);
-    doc.text(satirlar, solKenar, y);
-    y += satirlar.length * 5 + 1;
+
+  if (veri.ekspertizRaporu) {
+    const rapor = veri.ekspertizRaporu;
+    const raporBilgiParcalari: string[] = [];
+    if (rapor.tarih) {
+      raporBilgiParcalari.push(`Tarih: ${tarihBicimlendir(rapor.tarih)}`);
+    }
+    if (rapor.firma) {
+      raporBilgiParcalari.push(`Firma: ${rapor.firma}`);
+    }
+    if (rapor.km !== null) {
+      raporBilgiParcalari.push(`Ekspertiz KM: ${kmBicimlendir(rapor.km)}`);
+    }
+    if (rapor.tramer_tutari !== null) {
+      raporBilgiParcalari.push(`Tramer: ${tlBicimlendir(rapor.tramer_tutari)}`);
+    }
+    if (raporBilgiParcalari.length > 0) {
+      const raporSatir = doc.splitTextToSize(
+        raporBilgiParcalari.join(' | '),
+        icerikGenislik,
+      ) as string[];
+      sayfaKontrol(raporSatir.length * 5);
+      doc.text(raporSatir, solKenar, y);
+      y += raporSatir.length * 5 + 1;
+    }
+    if (rapor.genel_not) {
+      const notSatir = doc.splitTextToSize(
+        `Genel Rapor Notu: ${rapor.genel_not}`,
+        icerikGenislik,
+      ) as string[];
+      sayfaKontrol(notSatir.length * 5);
+      doc.text(notSatir, solKenar, y);
+      y += notSatir.length * 5 + 1;
+    }
+  }
+
+  const detayliParcalar = veri.ekspertiz.filter(
+    (k) =>
+      k.durum !== 'orijinal' ||
+      (typeof k.mikron === 'number' && k.mikron > 0) ||
+      Boolean(k.not?.trim()),
+  );
+  if (detayliParcalar.length > 0) {
+    for (const parcaKayit of detayliParcalar) {
+      const ekler: string[] = [ekspertizDurumEtiketiGetir(parcaKayit.durum)];
+      if (typeof parcaKayit.mikron === 'number' && parcaKayit.mikron > 0) {
+        ekler.push(`${parcaKayit.mikron} µm`);
+      }
+      if (parcaKayit.not?.trim()) {
+        ekler.push(parcaKayit.not.trim());
+      }
+      const satir = `• ${ekspertizParcaAdiGetir(parcaKayit.parca)}: ${ekler.join(' — ')}`;
+      const sarilmis = doc.splitTextToSize(satir, icerikGenislik) as string[];
+      sayfaKontrol(sarilmis.length * 5);
+      doc.text(sarilmis, solKenar, y);
+      y += sarilmis.length * 4.8 + 0.8;
+    }
+  }
+
+  if (veri.ekspertizRaporu?.kontroller) {
+    const doldurulanKontroller = EKSPERTIZ_KONTROL_SABLONLARI.filter((sablon) => {
+      const kalem = veri.ekspertizRaporu?.kontroller[sablon.kod];
+      return kalem && kalem.durum !== 'kontrol_edilmedi';
+    });
+    if (doldurulanKontroller.length > 0) {
+      sayfaKontrol(8);
+      y += 1.5;
+      doc.setFont('DejaVuSans', 'bold');
+      doc.text('Mekanik, Şasi ve Elektronik Kontroller:', solKenar, y);
+      doc.setFont('DejaVuSans', 'normal');
+      y += 5;
+      for (const sablon of doldurulanKontroller) {
+        const kalem = veri.ekspertizRaporu.kontroller[sablon.kod];
+        if (!kalem) continue;
+        const satir = `• ${sablon.etiket}: ${ekspertizKontrolDurumEtiketiGetir(kalem.durum)}${kalem.not ? ` — ${kalem.not}` : ''}`;
+        const sarilmis = doc.splitTextToSize(satir, icerikGenislik) as string[];
+        sayfaKontrol(sarilmis.length * 5);
+        doc.text(sarilmis, solKenar, y);
+        y += sarilmis.length * 4.8 + 0.8;
+      }
+    }
   }
 
   // 4. Masraf Geçmişi

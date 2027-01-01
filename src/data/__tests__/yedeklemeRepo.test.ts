@@ -3,7 +3,7 @@ import JSZip from 'jszip';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { hatirlatmaEkle, masrafEkle, yakitKaydiEkle } from '@/data/altKayitlarRepo';
 import { aracEkle, aracGetir, tumAraclariGetir } from '@/data/araclarRepo';
-import { aracinBelgeleriniGetir, belgeKaydet, aracinEkspertiziniGetir, ekspertizParcaDurumuKaydet } from '@/data/aracEkRepo';
+import { aracinBelgeleriniGetir, belgeKaydet, aracinEkspertiziniGetir, aracinEkspertizRaporunuGetir, ekspertizKontrolKalemiKaydet, ekspertizParcaDurumuKaydet, ekspertizRaporUstBilgiKaydet } from '@/data/aracEkRepo';
 import { OtoTakipDB, db } from '@/data/db';
 import { tumVerileriSifirla, yedekVerisiniGeriYukle, yedekZipDogrula, yedekZipOlustur } from '@/data/yedeklemeRepo';
 
@@ -20,6 +20,9 @@ describe('yedeklemeRepo — ZIP yedekleme, atomik geri yükleme, bozuk ZIP ve De
       plaka: '34 ŞĞÜ 123',
       yakit_turu: 'dizel',
       guncel_km: 64000,
+      kasa_tipi: 'sedan',
+      renk: 'lacivert',
+      fotograf: new Blob(['ornek-foto-baytlari'], { type: 'image/jpeg' }),
     });
 
     await yakitKaydiEkle({
@@ -46,8 +49,27 @@ describe('yedeklemeRepo — ZIP yedekleme, atomik geri yükleme, bozuk ZIP ve De
       tamamlandi: false,
       aciklama: 'Trafik poliçesi',
     });
-    await ekspertizParcaDurumuKaydet(aracId, 'kaput', 'boyali');
-    await ekspertizParcaDurumuKaydet(aracId, 'sol_on_kapi', 'degisen');
+    await ekspertizParcaDurumuKaydet(aracId, 'kaput', 'lokal_boyali', {
+      mikron: 185,
+      not: 'Ön uçta lokal boya',
+    });
+    await ekspertizParcaDurumuKaydet(aracId, 'sol_on_kapi', 'degisen', {
+      mikron: 110,
+      not: 'Yetkili serviste değişti',
+    });
+    await ekspertizRaporUstBilgiKaydet(aracId, {
+      tarih: '2026-11-12',
+      firma: 'TSE Oto Eksper',
+      km: 64100,
+      tramer_tutari: 12500,
+      genel_not: 'Motor ve şasi sorunsuz.',
+    });
+    await ekspertizKontrolKalemiKaydet(
+      aracId,
+      'on_sasi_uclari',
+      'sorunsuz',
+      'İşlem yok',
+    );
 
     const orijinalIcerik = 'Ornek PDF icerigi - Turkce: ğüşiöç';
     await belgeKaydet({
@@ -70,10 +92,11 @@ describe('yedeklemeRepo — ZIP yedekleme, atomik geri yükleme, bozuk ZIP ve De
 
     // 3. Doğrula ve geri yükle
     const dogrulanmis = await yedekZipDogrula(zipBlob);
-    expect(dogrulanmis.semaSurumu).toBe(2);
+    expect(dogrulanmis.semaSurumu).toBe(3);
     expect(dogrulanmis.araclar).toHaveLength(1);
     expect(dogrulanmis.belgeler).toHaveLength(1);
     expect(dogrulanmis.ekspertiz).toHaveLength(2);
+    expect(dogrulanmis.ekspertiz_raporlari).toHaveLength(1);
 
     await yedekVerisiniGeriYukle(dogrulanmis);
 
@@ -81,9 +104,20 @@ describe('yedeklemeRepo — ZIP yedekleme, atomik geri yükleme, bozuk ZIP ve De
     const geriArac = await aracGetir(aracId);
     expect(geriArac?.marka).toBe('Renault');
     expect(geriArac?.guncel_km).toBe(64200);
+    expect(geriArac?.kasa_tipi).toBe('sedan');
+    expect(geriArac?.renk).toBe('lacivert');
+    expect(await geriArac?.fotograf?.text()).toBe('ornek-foto-baytlari');
 
     const geriEkspertiz = await aracinEkspertiziniGetir(aracId);
     expect(geriEkspertiz).toHaveLength(2);
+    const kaputKaydi = geriEkspertiz.find((k) => k.parca === 'kaput');
+    expect(kaputKaydi?.durum).toBe('lokal_boyali');
+    expect(kaputKaydi?.mikron).toBe(185);
+
+    const geriRapor = await aracinEkspertizRaporunuGetir(aracId);
+    expect(geriRapor?.firma).toBe('TSE Oto Eksper');
+    expect(geriRapor?.tramer_tutari).toBe(12500);
+    expect(geriRapor?.kontroller['on_sasi_uclari']?.durum).toBe('sorunsuz');
 
     const geriBelgeler = await aracinBelgeleriniGetir(aracId);
     expect(geriBelgeler).toHaveLength(1);

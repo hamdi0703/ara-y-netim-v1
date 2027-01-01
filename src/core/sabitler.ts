@@ -1,4 +1,4 @@
-import type { BelgeTuru, EkspertizDurumu, EkspertizParcaKodu, EtkinTema, HatirlatmaTuru, HizliIslemOgesi, KayitDonemFiltresi, MasrafKategorisi, RenkliSecenekOgesi, SecenekOgesi, TemaSecenegi, YakitTuru, NavigasyonOgesi } from '@/core/tipler';
+import type { AracKasaTipi, AracRenkKodu, AracRenkSecenegi, BelgeTuru, EkspertizDurumu, EkspertizKontrolDurumu, EkspertizKontrolKategorisi, EkspertizKontrolSablonu, EkspertizParcaKodu, EtkinTema, HatirlatmaTuru, HizliIslemOgesi, KayitDonemFiltresi, MasrafKategorisi, RenkliSecenekOgesi, SecenekOgesi, TemaSecenegi, YakitTuru, NavigasyonOgesi } from '@/core/tipler';
 
 /**
  * Uygulamanın tek kaynak sabitleri (kimlik, renkler, tür listeleri, belge/ekspertiz/yedek kuralları).
@@ -27,6 +27,8 @@ export const DEPOLAMA_ANAHTARLARI = {
   sonYedekTarihi: 'ototakip_son_yedek_tarihi',
   yedekHatirlatmaKapatildi: 'ototakip_yedek_hatirlatma_kapatildi',
   iosRehberKapatildi: 'ototakip_ios_rehber_kapatildi',
+  yanMenuDaraltildi: 'ototakip_yan_menu_daraltildi',
+  garajGorunumModu: 'ototakip_garaj_gorunum_modu',
 } as const;
 
 export const DOGRULAMA_SINIRLARI = {
@@ -43,6 +45,23 @@ export const DOGRULAMA_SINIRLARI = {
   maxNotUzunlugu: 300,
   maxHatirlatmaAciklama: 120,
   maxBelgeAdUzunlugu: 120,
+  maxMikron: 3_000,
+  maxEkspertizNotUzunlugu: 200,
+  maxEkspertizFirmaUzunlugu: 100,
+} as const;
+
+/** Araç fotoğrafı yükleme ve sıkıştırma sınırları. */
+export const ARAC_FOTOGRAF_SINIRLARI = {
+  maxGirisBoyutMb: 12,
+  maxGirisBoyutBayt: 12 * 1024 * 1024,
+  maxPikselBoyut: 1200,
+  sikistirmaKalitesi: 0.82,
+  izinliMimeTipleri: [
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+  ] as readonly string[],
+  kabulNiteligi: 'image/jpeg,image/png,image/webp',
 } as const;
 
 /** Belge yükleme boyut ve dosya tipi sınırları. */
@@ -60,11 +79,12 @@ export const BELGE_SINIRLARI = {
 
 /** Yedekleme şema sürümü ve hatırlatma eşiği. */
 export const YEDEK_AYARLARI = {
-  semaSurumu: 2,
-  desteklenenSemaSurumleri: [1, 2] as readonly number[],
+  semaSurumu: 3,
+  desteklenenSemaSurumleri: [1, 2, 3] as readonly number[],
   hatirlatmaGun: 30,
   yedekJsonDosyaAdi: 'yedek.json',
   dosyalarKlasoru: 'dosyalar',
+  aracFotograflariKlasoru: 'arac_fotograflari',
 } as const;
 
 /** Hatırlatma sarı/kırmızı uyarı eşik değerleri. */
@@ -111,6 +131,30 @@ export const YAKIT_TURLERI: readonly SecenekOgesi<YakitTuru>[] = [
   { deger: 'benzin_lpg', etiket: 'Benzin + LPG' },
   { deger: 'hibrit', etiket: 'Hibrit' },
   { deger: 'elektrikli', etiket: 'Elektrikli' },
+] as const;
+
+export const ARAC_KASA_TIPLERI: readonly SecenekOgesi<AracKasaTipi>[] = [
+  { deger: 'sedan', etiket: 'Sedan' },
+  { deger: 'hatchback', etiket: 'Hatchback' },
+  { deger: 'suv', etiket: 'SUV / Crossover' },
+  { deger: 'pickup', etiket: 'Pickup' },
+  { deger: 'ticari', etiket: 'Ticari / Panelvan' },
+  { deger: 'coupe', etiket: 'Coupe / Cabrio' },
+] as const;
+
+export const ARAC_RENKLERI: readonly AracRenkSecenegi[] = [
+  { deger: 'beyaz', etiket: 'Beyaz', hex: '#f8fafc', kenarlikGerekli: true },
+  { deger: 'siyah', etiket: 'Siyah', hex: '#1e293b' },
+  { deger: 'gri', etiket: 'Gri / Füme', hex: '#64748b' },
+  { deger: 'gumus', etiket: 'Gümüş', hex: '#cbd5e1', kenarlikGerekli: true },
+  { deger: 'lacivert', etiket: 'Lacivert', hex: '#1e3a8a' },
+  { deger: 'mavi', etiket: 'Mavi', hex: '#0284c7' },
+  { deger: 'kirmizi', etiket: 'Kırmızı', hex: '#dc2626' },
+  { deger: 'yesil', etiket: 'Yeşil', hex: '#15803d' },
+  { deger: 'kahverengi', etiket: 'Kahverengi', hex: '#78350f' },
+  { deger: 'turuncu', etiket: 'Turuncu', hex: '#ea580c' },
+  { deger: 'sari', etiket: 'Sarı', hex: '#eab308' },
+  { deger: 'diger', etiket: 'Diğer', hex: '#94a3b8' },
 ] as const;
 
 export const MASRAF_KATEGORILERI: readonly RenkliSecenekOgesi<MasrafKategorisi>[] =
@@ -185,27 +229,190 @@ export const EKSPERTIZ_PARCALARI: readonly SecenekOgesi<EkspertizParcaKodu>[] =
     { deger: 'sag_arka_camurluk', etiket: 'Sağ Arka Çamurluk' },
   ] as const;
 
-export const EKSPERTIZ_DURUMLARI: readonly RenkliSecenekOgesi<EkspertizDurumu>[] =
+export const EKSPERTIZ_DURUMLARI: readonly (RenkliSecenekOgesi<EkspertizDurumu> & {
+  readonly kisaKod: string;
+  readonly aciklama: string;
+})[] = [
+  {
+    deger: 'orijinal',
+    etiket: 'Orijinal',
+    kisaKod: 'O',
+    aciklama: 'Fabrika çıkışı orijinal boya ve parça.',
+    renkAcik: '#e2e8f0',
+    renkKoyu: '#334155',
+  },
+  {
+    deger: 'lokal_boyali',
+    etiket: 'Lokal Boyalı',
+    kisaKod: 'LB',
+    aciklama: 'Parçanın yalnızca belirli bir bölgesinde boya işlemi var.',
+    renkAcik: '#38bdf8',
+    renkKoyu: '#0284c7',
+  },
+  {
+    deger: 'boyali',
+    etiket: 'Boyalı',
+    kisaKod: 'B',
+    aciklama: 'Parçanın tamamı yeniden boyanmış.',
+    renkAcik: '#f59e0b',
+    renkKoyu: '#d97706',
+  },
+  {
+    deger: 'sok_tak',
+    etiket: 'Sök-Tak / İşlemli',
+    kisaKod: 'ST',
+    aciklama: 'Parça sökülüp takılmış, ayarlanmış veya düzeltme görmüş.',
+    renkAcik: '#8b5cf6',
+    renkKoyu: '#7c3aed',
+  },
+  {
+    deger: 'degisen',
+    etiket: 'Değişen',
+    kisaKod: 'D',
+    aciklama: 'Parça tamamen yenisi ile değiştirilmiş.',
+    renkAcik: '#ef4444',
+    renkKoyu: '#dc2626',
+  },
+] as const;
+
+export const EKSPERTIZ_KONTROL_DURUMLARI: readonly SecenekOgesi<EkspertizKontrolDurumu>[] =
   [
-    {
-      deger: 'orijinal',
-      etiket: 'Orijinal',
-      renkAcik: '#e2e8f0',
-      renkKoyu: '#334155',
-    },
-    {
-      deger: 'boyali',
-      etiket: 'Boyalı',
-      renkAcik: '#f59e0b',
-      renkKoyu: '#fbbf24',
-    },
-    {
-      deger: 'degisen',
-      etiket: 'Değişen',
-      renkAcik: '#dc2626',
-      renkKoyu: '#f87171',
-    },
+    { deger: 'kontrol_edilmedi', etiket: 'Kontrol Edilmedi' },
+    { deger: 'sorunsuz', etiket: 'Sorunsuz' },
+    { deger: 'gozlem', etiket: 'Gözlem / Bakım' },
+    { deger: 'kusurlu', etiket: 'Kusurlu / Onarım' },
   ] as const;
+
+export const EKSPERTIZ_KONTROL_KATEGORILERI: readonly (SecenekOgesi<EkspertizKontrolKategorisi> & {
+  readonly aciklama: string;
+})[] = [
+  {
+    deger: 'motor_mekanik',
+    etiket: 'Motor & Mekanik',
+    aciklama: 'Motor sağlığı, şanzıman, soğutma ve aktarma organları kontrolleri.',
+  },
+  {
+    deger: 'sasi_podye_direk',
+    etiket: 'Şasi, Podye & Direkler',
+    aciklama: 'Ana taşıyıcı şasi uçları, podyeler, marşpiyeller ve tavan direkleri.',
+  },
+  {
+    deger: 'alt_takim_elektronik',
+    etiket: 'Alt Takım & Elektronik',
+    aciklama: 'Süspansiyon, fren, direksiyon, akü, klima ve arıza lambası kontrolleri.',
+  },
+] as const;
+
+export const EKSPERTIZ_KONTROL_SABLONLARI: readonly EkspertizKontrolSablonu[] = [
+  {
+    kod: 'motor_performans',
+    etiket: 'Motor Performansı ve Çalışma Sesi',
+    aciklama: 'Rölanti dengesi, üfleme, çekiş ve anormal ses kontrolü.',
+    kategori: 'motor_mekanik',
+  },
+  {
+    kod: 'motor_yag_kacak',
+    etiket: 'Motor Yağ ve Sıvı Kaçakları',
+    aciklama: 'Karter, külbütör kapağı, keçe ve conta sızdırmazlığı.',
+    kategori: 'motor_mekanik',
+  },
+  {
+    kod: 'sanziman_kavrama',
+    etiket: 'Şanzıman ve Kavrama',
+    aciklama: 'Vites geçişleri, debriyaj/kavrama tepkisi ve vuruntu kontrolü.',
+    kategori: 'motor_mekanik',
+  },
+  {
+    kod: 'sogutma_sistemi',
+    etiket: 'Soğutma Sistemi ve Radyatör',
+    aciklama: 'Antifriz durumu, hortumlar, termostat ve fan çalışması.',
+    kategori: 'motor_mekanik',
+  },
+  {
+    kod: 'triger_kayis',
+    etiket: 'Triger, V Kayışı ve Kasnaklar',
+    aciklama: 'Kayış aşınması, gergi rulman sesi ve bakım periyodu.',
+    kategori: 'motor_mekanik',
+  },
+  {
+    kod: 'egzoz_emisyon',
+    etiket: 'Egzoz, Katalizör ve DPF',
+    aciklama: 'Egzoz kaçakları, duman rengi ve partikül filtresi durumu.',
+    kategori: 'motor_mekanik',
+  },
+  {
+    kod: 'on_sasi_uclari',
+    etiket: 'Ön Şasi Uçları',
+    aciklama: 'Ön şasi kollarında ezilme, düzeltme veya kaynak izi kontrolü.',
+    kategori: 'sasi_podye_direk',
+  },
+  {
+    kod: 'arka_sasi_havuz',
+    etiket: 'Arka Şasi ve Bagaj Havuzu',
+    aciklama: 'Stepne havuzu, arka panel ve taşıyıcı sac bütünlüğü.',
+    kategori: 'sasi_podye_direk',
+  },
+  {
+    kod: 'on_podyeler',
+    etiket: 'Ön Sağ ve Sol Podyeler',
+    aciklama: 'Amortisör kuleleri ve podye saclarında işlem veya boya kontrolü.',
+    kategori: 'sasi_podye_direk',
+  },
+  {
+    kod: 'sol_marspiyel',
+    etiket: 'Sol Marşpiyel',
+    aciklama: 'Sol alt eşik hattında ezik, boya veya düzeltme kontrolü.',
+    kategori: 'sasi_podye_direk',
+  },
+  {
+    kod: 'sag_marspiyel',
+    etiket: 'Sağ Marşpiyel',
+    aciklama: 'Sağ alt eşik hattında ezik, boya veya düzeltme kontrolü.',
+    kategori: 'sasi_podye_direk',
+  },
+  {
+    kod: 'direkler_abc',
+    etiket: 'A / B / C Direkleri ve Tavan Puntaları',
+    aciklama: 'Kapı iç direkleri, fabrika puntaları ve güvenlik direkleri.',
+    kategori: 'sasi_podye_direk',
+  },
+  {
+    kod: 'suspansiyon_amortisor',
+    etiket: 'Süspansiyon, Amortisör ve Salıncaklar',
+    aciklama: 'Amortisör yağ kaçağı, burç boşlukları ve alt takım sesi.',
+    kategori: 'alt_takim_elektronik',
+  },
+  {
+    kod: 'fren_sistemi',
+    etiket: 'Ön / Arka Fren Disk ve Balataları',
+    aciklama: 'Disk aşınması, balata kalınlığı, el freni ve fren hidroliği.',
+    kategori: 'alt_takim_elektronik',
+  },
+  {
+    kod: 'direksiyon_rot',
+    etiket: 'Direksiyon Kutusu, Rot ve Akslar',
+    aciklama: 'Direksiyon boşluğu, körük yırtığı ve aks kafası kontrolü.',
+    kategori: 'alt_takim_elektronik',
+  },
+  {
+    kod: 'aku_sarj',
+    etiket: 'Akü ve Şarj Dinamosu',
+    aciklama: 'Akü voltajı, marş basma gücü ve şarj regülasyonu.',
+    kategori: 'alt_takim_elektronik',
+  },
+  {
+    kod: 'klima_isitma',
+    etiket: 'Klima ve Kalorifer Sistemi',
+    aciklama: 'Soğutma verimi, kompresör sesi ve iç sirkülasyon kontrolü.',
+    kategori: 'alt_takim_elektronik',
+  },
+  {
+    kod: 'gosterge_elektronik',
+    etiket: 'Gösterge, Arıza Lambaları ve Multimedya',
+    aciklama: 'Hava yastığı, ABS/ESP ikazları, cam/ayna ve iç donanım.',
+    kategori: 'alt_takim_elektronik',
+  },
+] as const;
 
 export const KAYIT_DONEM_FILTRELERI: readonly SecenekOgesi<KayitDonemFiltresi>[] =
   [
@@ -373,13 +580,66 @@ export function ekspertizParcaAdiGetir(parca: EkspertizParcaKodu): string {
 
 /**
  * Verilen ekspertiz durum kodunun Türkçe etiketini döndürür.
- * Ne yapar: `orijinal`, `boyali`, `degisen` değerlerini okunaklı etikete çevirir.
+ * Ne yapar: Ekspertiz durum kodlarını okunaklı etikete çevirir.
  * Neye bağlı: EKSPERTIZ_DURUMLARI sabit listesine.
  * Nasıl çalışır: Eşleşen durumu bulur; yoksa `Orijinal` döndürür.
  */
 export function ekspertizDurumEtiketiGetir(durum: EkspertizDurumu): string {
   const eslesen = EKSPERTIZ_DURUMLARI.find((oge) => oge.deger === durum);
   return eslesen ? eslesen.etiket : 'Orijinal';
+}
+
+/**
+ * Verilen ekspertiz durumunun kısa rozet kodunu döndürür.
+ * Ne yapar: SVG şema üzerinde erişilebilir metin kısaltması (`O`, `LB`, `B`, `ST`, `D`) verir.
+ * Neye bağlı: EKSPERTIZ_DURUMLARI sabit listesine.
+ * Nasıl çalışır: Eşleşen durumun `kisaKod` alanını döndürür.
+ */
+export function ekspertizDurumKisaKodGetir(durum: EkspertizDurumu): string {
+  const eslesen = EKSPERTIZ_DURUMLARI.find((oge) => oge.deger === durum);
+  return eslesen ? eslesen.kisaKod : 'O';
+}
+
+/**
+ * Verilen araç kasa tipinin Türkçe etiketini döndürür.
+ * Ne yapar: `AracKasaTipi` kodunu kullanıcı dostu kasa adına çevirir.
+ * Neye bağlı: ARAC_KASA_TIPLERI sabit listesine.
+ * Nasıl çalışır: Eşleşen kasa tipini bulur; tanımsızsa `Sedan` döndürür.
+ */
+export function kasaTipiEtiketiGetir(kasaTipi?: AracKasaTipi): string {
+  if (!kasaTipi) {
+    return 'Sedan';
+  }
+  const eslesen = ARAC_KASA_TIPLERI.find((oge) => oge.deger === kasaTipi);
+  return eslesen ? eslesen.etiket : 'Sedan';
+}
+
+/**
+ * Verilen araç renk koduna ait etiket ve HEX renk bilgisini döndürür.
+ * Ne yapar: Kart ve formlarda araç renginin görsel noktasını ve adını sağlar.
+ * Neye bağlı: ARAC_RENKLERI sabit listesine.
+ * Nasıl çalışır: Eşleşen renk nesnesini bulur; tanımsızsa nötr gri varsayılanı döndürür.
+ */
+export function aracRengiBilgisiGetir(
+  renk?: AracRenkKodu,
+): AracRenkSecenegi | null {
+  if (!renk) {
+    return null;
+  }
+  return ARAC_RENKLERI.find((oge) => oge.deger === renk) ?? null;
+}
+
+/**
+ * Verilen kaporta dışı ekspertiz kontrol durumunun Türkçe etiketini döndürür.
+ * Ne yapar: Kontrol kalemi durum kodunu arayüz metnine çevirir.
+ * Neye bağlı: EKSPERTIZ_KONTROL_DURUMLARI sabit listesine.
+ * Nasıl çalışır: Eşleşen etiketi bulur; yoksa `Kontrol Edilmedi` döndürür.
+ */
+export function ekspertizKontrolDurumEtiketiGetir(
+  durum: EkspertizKontrolDurumu,
+): string {
+  const eslesen = EKSPERTIZ_KONTROL_DURUMLARI.find((oge) => oge.deger === durum);
+  return eslesen ? eslesen.etiket : 'Kontrol Edilmedi';
 }
 
 /**

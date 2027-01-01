@@ -6,11 +6,12 @@ import { bugunIsoTarih } from '@/calc/bicimlendir';
 import { aracGecmisiPdfOlustur, pdfDosyasiIndir } from '@/calc/pdfOlustur';
 import { BosDurum, HataDurumu, YuklemeDurumu } from '@/components/common/DurumVeBaslik';
 import { Button } from '@/components/ui/Button';
+import { useToast } from '@/components/ui/ToastSistemi';
 import { METINLER } from '@/core/metinler';
 import { ROTALAR } from '@/core/sabitler';
 import { aracinMasraflariniGetir, aracinYakitKayitlariniGetir } from '@/data/altKayitlarRepo';
 import { useAracBagliSayilar, useAracDetay } from '@/data/araclarRepo';
-import { aracinEkspertiziniGetir } from '@/data/aracEkRepo';
+import { aracinEkspertizRaporunuGetir, aracinEkspertiziniGetir } from '@/data/aracEkRepo';
 import { useAktifArac } from '@/features/araclar/AktifAracSaglayici';
 import { AracDetayBilgi } from '@/features/araclar/AracDetayBilgi';
 import { AracDetayIslemler } from '@/features/araclar/AracDetayIslemler';
@@ -26,6 +27,7 @@ import { AracSilOnay } from '@/features/araclar/AracListeBilesenleri';
 export function AracDetaySayfa(): React.ReactElement {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const toast = useToast();
   const { araclar, aktifAracId, aktifAracSec } = useAktifArac();
 
   const sayisalId = id ? Number(id) : NaN;
@@ -58,16 +60,19 @@ export function AracDetaySayfa(): React.ReactElement {
     setPdfHazirlaniyor(true);
     setPdfHata(null);
     try {
-      const [yakitKayitlari, masraflar, ekspertiz] = await Promise.all([
-        aracinYakitKayitlariniGetir(arac.id),
-        aracinMasraflariniGetir(arac.id),
-        aracinEkspertiziniGetir(arac.id),
-      ]);
+      const [yakitKayitlari, masraflar, ekspertiz, ekspertizRaporu] =
+        await Promise.all([
+          aracinYakitKayitlariniGetir(arac.id),
+          aracinMasraflariniGetir(arac.id),
+          aracinEkspertiziniGetir(arac.id),
+          aracinEkspertizRaporunuGetir(arac.id),
+        ]);
       const pdfBaytlari = await aracGecmisiPdfOlustur({
         arac,
         yakitKayitlari,
         masraflar,
         ekspertiz,
+        ekspertizRaporu,
       });
       const temizAd = aracTamAdiOlustur(arac)
         .toLocaleLowerCase('tr-TR')
@@ -76,6 +81,7 @@ export function AracDetaySayfa(): React.ReactElement {
         pdfBaytlari,
         `ototakip-${temizAd || arac.id}-${bugunIsoTarih()}.pdf`,
       );
+      toast.basari(METINLER.toast.pdfHazir);
     } catch (yakalanan) {
       setPdfHata(
         yakalanan instanceof Error

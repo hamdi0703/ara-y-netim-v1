@@ -1,7 +1,16 @@
 import * as React from 'react';
 import { Outlet, useNavigate } from 'react-router-dom';
-import { AltMenu, HizliEkleDugmesi, HizliIslemMenusu, YanMenu } from '@/components/layout/GezinmeMenuleri';
+import {
+  AltMenu,
+  HizliEkleDugmesi,
+  HizliIslemMenusu,
+  UstBar,
+  YanMenu,
+} from '@/components/layout/GezinmeMenuleri';
+import { useToast } from '@/components/ui/ToastSistemi';
+import { METINLER } from '@/core/metinler';
 import { aracDetayYolu } from '@/core/sabitler';
+import { yanMenuDaraltildiKaydet, yanMenuDaraltildiOku } from '@/data/tercihler';
 import { useAktifArac } from '@/features/araclar/AktifAracSaglayici';
 import { AracFormDialog } from '@/features/araclar/AracFormDialog';
 import { PwaGuncellemeBildirimi } from '@/features/bildirimler/UygulamaBildirimleri';
@@ -10,19 +19,31 @@ import { MasrafFormDialog } from '@/features/kayitlar/MasrafFormDialog';
 import { YakitFormDialog } from '@/features/kayitlar/YakitFormDialog';
 
 /**
- * Tüm sayfaları çevreleyen duyarlı (mobil öncelikli) uygulama kabuğu.
- * Ne yapar: Telefonda alt menü, geniş ekranda yan menü, yüzen `+` düğmesi ve tüm hızlı kayıt formlarını yönetir.
- * Neye bağlı: react-router-dom, useAktifArac, HizliIslemMenusu ve araç/yakıt/masraf/hatırlatma form pencerelerine.
- * Nasıl çalışır: `+` düğmesinden seçilen işleme göre ilgili modalı aktif araç ön seçili olarak açar.
+ * Tüm sayfaları çevreleyen modern dashboard uygulama kabuğu.
+ * Ne yapar: Masaüstünde daraltılabilir sol menü ve üst bar, mobilde alt menü + yüzen `+` düğmesi ile hızlı kayıt formlarını yönetir.
+ * Neye bağlı: react-router-dom, useAktifArac, useToast, src/data/tercihler ve hızlı kayıt pencerelerine.
+ * Nasıl çalışır: Sol menü daraltma tercihini saklar; hızlı kayıtlar tamamlandığında Toast bildirimi verir.
  */
 export function UygulamaKabugu(): React.ReactElement {
   const navigate = useNavigate();
+  const toast = useToast();
   const { araclar, aktifAracId, aktifAracSec } = useAktifArac();
+  const [daraltildi, setDaraltildi] = React.useState<boolean>(() =>
+    yanMenuDaraltildiOku(),
+  );
   const [hizliMenuAcik, setHizliMenuAcik] = React.useState(false);
   const [hizliAracEkleAcik, setHizliAracEkleAcik] = React.useState(false);
   const [hizliYakitEkleAcik, setHizliYakitEkleAcik] = React.useState(false);
   const [hizliMasrafEkleAcik, setHizliMasrafEkleAcik] = React.useState(false);
   const [hizliHatirlatmaAcik, setHizliHatirlatmaAcik] = React.useState(false);
+
+  const daraltDegistir = (): void => {
+    setDaraltildi((onceki) => {
+      const yeni = !onceki;
+      yanMenuDaraltildiKaydet(yeni);
+      return yeni;
+    });
+  };
 
   const aracEklendi = (yeniAracId: number): void => {
     aktifAracSec(yeniAracId);
@@ -32,13 +53,29 @@ export function UygulamaKabugu(): React.ReactElement {
   return (
     <div className="min-h-dvh bg-background text-foreground flex flex-col md:flex-row">
       <PwaGuncellemeBildirimi />
-      <YanMenu onHizliEkleAc={() => setHizliMenuAcik(true)} />
+      <YanMenu
+        daraltildi={daraltildi}
+        onDaraltDegistir={daraltDegistir}
+        onHizliEkleAc={() => setHizliMenuAcik(true)}
+      />
 
-      <main className="flex-1 min-w-0 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-12">
-        <div className="mx-auto w-full max-w-4xl px-4 pt-5 sm:px-6 sm:pt-7">
-          <Outlet />
-        </div>
-      </main>
+      <div className="flex flex-1 flex-col min-w-0">
+        <UstBar
+          araclar={araclar}
+          aktifAracId={aktifAracId}
+          onAktifAracDegis={(id) => {
+            aktifAracSec(id);
+            toast.bilgi(METINLER.toast.varsayilanDegisti);
+          }}
+          onHizliEkleAc={() => setHizliMenuAcik(true)}
+        />
+
+        <main className="flex-1 min-w-0 pb-[calc(6.5rem+env(safe-area-inset-bottom))] md:pb-12">
+          <div className="mx-auto w-full max-w-6xl px-4 pt-5 sm:px-6 sm:pt-7">
+            <Outlet />
+          </div>
+        </main>
+      </div>
 
       <AltMenu />
       <HizliEkleDugmesi onClick={() => setHizliMenuAcik(true)} />

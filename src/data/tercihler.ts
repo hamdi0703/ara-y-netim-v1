@@ -1,11 +1,12 @@
 import { DEPOLAMA_ANAHTARLARI } from '@/core/sabitler';
-import type { DepolamaDurumu, TemaModu } from '@/core/tipler';
+import type { DepolamaDurumu, GarajGorunumModu, TemaModu } from '@/core/tipler';
 
 const GECERLI_TEMALAR: readonly TemaModu[] = ['sistem', 'acik', 'koyu'];
+const GECERLI_GARAJ_GORUNUMLERI: readonly GarajGorunumModu[] = ['kart', 'liste'];
 
 /**
  * Kayıtlı tema tercihini yerel depolamadan güvenli biçimde okur.
- * Ne yapar: Kullanıcının tema seçimini döndürür; yoksa varsayılan olarak `sistem` döner.
+ * Ne yapar: Kullanıcının tema seçimini döndürür; ilk açılışta modern açık tema varsayılan olarak gelir.
  * Neye bağlı: DEPOLAMA_ANAHTARLARI.tema sabitine ve window.localStorage erişimine.
  * Nasıl çalışır: Depolama erişim hatalarını yakalar ve yalnızca geçerli TemaModu değerlerini kabul eder.
  */
@@ -15,9 +16,76 @@ export function temaTercihiOku(): TemaModu {
     if (deger && GECERLI_TEMALAR.includes(deger as TemaModu)) {
       return deger as TemaModu;
     }
-    return 'sistem';
+    return 'acik';
   } catch {
-    return 'sistem';
+    return 'acik';
+  }
+}
+
+/**
+ * Masaüstü sol kenar çubuğunun daraltılmış olup olmadığını okur.
+ * Ne yapar: Kullanıcının sol menü genişlik tercihini oturumlar arasında hatırlar.
+ * Neye bağlı: DEPOLAMA_ANAHTARLARI.yanMenuDaraltildi sabitine ve localStorage erişimine.
+ * Nasıl çalışır: `'1'` kayıtlıysa `true`, aksi halde `false` döndürür.
+ */
+export function yanMenuDaraltildiOku(): boolean {
+  try {
+    return (
+      window.localStorage.getItem(DEPOLAMA_ANAHTARLARI.yanMenuDaraltildi) === '1'
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Masaüstü sol kenar çubuğu daraltma tercihini kaydeder.
+ * Ne yapar: Menü durumunu tarayıcıda kalıcı hale getirir.
+ * Neye bağlı: DEPOLAMA_ANAHTARLARI.yanMenuDaraltildi sabitine.
+ * Nasıl çalışır: Boolean değeri `'1'` veya `'0'` olarak saklar.
+ */
+export function yanMenuDaraltildiKaydet(daraltildi: boolean): void {
+  try {
+    window.localStorage.setItem(
+      DEPOLAMA_ANAHTARLARI.yanMenuDaraltildi,
+      daraltildi ? '1' : '0',
+    );
+  } catch {
+    // Depolama erişimi kısıtlıysa devam edilir
+  }
+}
+
+/**
+ * Garajım sayfası görünüm tercihini (`kart` veya `liste`) okur.
+ * Ne yapar: Kullanıcının son seçtiği görünüm modunu getirir; varsayılan `kart` modudur.
+ * Neye bağlı: DEPOLAMA_ANAHTARLARI.garajGorunumModu sabitine.
+ * Nasıl çalışır: Geçerli bir mod yoksa `'kart'` döndürür.
+ */
+export function garajGorunumModuOku(): GarajGorunumModu {
+  try {
+    const deger = window.localStorage.getItem(
+      DEPOLAMA_ANAHTARLARI.garajGorunumModu,
+    );
+    if (deger && GECERLI_GARAJ_GORUNUMLERI.includes(deger as GarajGorunumModu)) {
+      return deger as GarajGorunumModu;
+    }
+    return 'kart';
+  } catch {
+    return 'kart';
+  }
+}
+
+/**
+ * Garajım sayfası görünüm tercihini kaydeder.
+ * Ne yapar: Kart/Liste seçiminin sayfa yenilemelerinde korunmasını sağlar.
+ * Neye bağlı: DEPOLAMA_ANAHTARLARI.garajGorunumModu sabitine.
+ * Nasıl çalışır: Seçilen modu localStorage içine yazar.
+ */
+export function garajGorunumModuKaydet(mod: GarajGorunumModu): void {
+  try {
+    window.localStorage.setItem(DEPOLAMA_ANAHTARLARI.garajGorunumModu, mod);
+  } catch {
+    // Depolama erişimi kısıtlıysa devam edilir
   }
 }
 

@@ -7,9 +7,10 @@ import { aracGecmisiPdfOlustur, pdfDosyasiIndir } from '@/calc/pdfOlustur';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/Select';
+import { useToast } from '@/components/ui/ToastSistemi';
 import { METINLER } from '@/core/metinler';
 import { aracinMasraflariniGetir, aracinYakitKayitlariniGetir, tumMasraflariGetir, tumYakitKayitlariniGetir } from '@/data/altKayitlarRepo';
-import { aracinEkspertiziniGetir } from '@/data/aracEkRepo';
+import { aracinEkspertizRaporunuGetir, aracinEkspertiziniGetir } from '@/data/aracEkRepo';
 import { useAktifArac } from '@/features/araclar/AktifAracSaglayici';
 
 /**
@@ -19,6 +20,7 @@ import { useAktifArac } from '@/features/araclar/AktifAracSaglayici';
  * Nasıl çalışır: Tamamen yerel çalışır, internet gerektirmez ve hata durumunda anlaşılır mesaj verir.
  */
 export function DisaAktarmaKarti(): React.ReactElement {
+  const toast = useToast();
   const { araclar, aktifAracId } = useAktifArac();
   const [seciliAracId, setSeciliAracId] = React.useState<number | null>(
     aktifAracId,
@@ -49,6 +51,7 @@ export function DisaAktarmaKarti(): React.ReactElement {
       ]);
       const csvMetni = kayitlarCsvMetniOlustur(araclar, yakitlar, masraflar);
       csvDosyasiIndir(csvMetni, `ototakip-kayitlar-${bugunIsoTarih()}.csv`);
+      toast.basari('Kayıtlar CSV dosyası indirildi.');
     } catch (hata) {
       setHataMesaji(
         hata instanceof Error ? hata.message : METINLER.genel.beklenmeyenHata,
@@ -66,16 +69,19 @@ export function DisaAktarmaKarti(): React.ReactElement {
     setIslemde('pdf');
     setHataMesaji(null);
     try {
-      const [yakitKayitlari, masraflar, ekspertiz] = await Promise.all([
-        aracinYakitKayitlariniGetir(arac.id),
-        aracinMasraflariniGetir(arac.id),
-        aracinEkspertiziniGetir(arac.id),
-      ]);
+      const [yakitKayitlari, masraflar, ekspertiz, ekspertizRaporu] =
+        await Promise.all([
+          aracinYakitKayitlariniGetir(arac.id),
+          aracinMasraflariniGetir(arac.id),
+          aracinEkspertiziniGetir(arac.id),
+          aracinEkspertizRaporunuGetir(arac.id),
+        ]);
       const pdfBaytlari = await aracGecmisiPdfOlustur({
         arac,
         yakitKayitlari,
         masraflar,
         ekspertiz,
+        ekspertizRaporu,
       });
       const temizAd = aracTamAdiOlustur(arac)
         .toLocaleLowerCase('tr-TR')
@@ -84,6 +90,7 @@ export function DisaAktarmaKarti(): React.ReactElement {
         pdfBaytlari,
         `ototakip-${temizAd || arac.id}-${bugunIsoTarih()}.pdf`,
       );
+      toast.basari(METINLER.toast.pdfHazir);
     } catch (hata) {
       setHataMesaji(
         hata instanceof Error ? hata.message : METINLER.genel.beklenmeyenHata,

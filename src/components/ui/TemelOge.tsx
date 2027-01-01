@@ -58,7 +58,7 @@ export const Label = React.forwardRef<
 Label.displayName = 'Label';
 
 const badgeVariants = cva(
-  'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold leading-none whitespace-nowrap',
+  'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold leading-none whitespace-nowrap',
   {
     variants: {
       variant: {
@@ -66,6 +66,13 @@ const badgeVariants = cva(
         secondary: 'bg-secondary text-secondary-foreground',
         outline: 'border border-border bg-card text-foreground',
         muted: 'bg-muted text-muted-foreground',
+        success:
+          'border border-success/25 bg-success-soft text-success-foreground',
+        warning:
+          'border border-warning/30 bg-warning-soft text-warning-foreground',
+        danger:
+          'border border-danger/25 bg-danger-soft text-danger-foreground',
+        info: 'border border-info/25 bg-info-soft text-info-foreground',
       },
     },
     defaultVariants: {

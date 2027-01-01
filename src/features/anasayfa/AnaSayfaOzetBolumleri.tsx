@@ -11,6 +11,7 @@ import { kmBasiMaliyetBicimlendir, tarihBicimlendir, tlBicimlendir, tuketimBicim
 import { buAyinMasrafToplami, buAyinYakitToplami, birlesikKayitlariOlustur } from '@/calc/raporHesaplari';
 import { yakitTuketimiHesapla } from '@/calc/tuketimHesaplari';
 import { Ikon, BosDurum } from '@/components/common/DurumVeBaslik';
+import { BilgiIpucu } from '@/components/common/BilgiIpucu';
 import { Link } from 'react-router-dom';
 import { ROTALAR } from '@/core/sabitler';
 import { MasrafKayitKarti, YakitKayitKarti } from '@/features/kayitlar/KayitKartlari';
@@ -158,10 +159,17 @@ export function OzetMetriklerBolumu({
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
               <Ikon ad="fuel" className="h-5 w-5" />
             </div>
-            <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-foreground">
-                {METINLER.anaSayfa.tuketimBaslik}
-              </h2>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1">
+                <h2 className="text-sm font-semibold text-foreground">
+                  {METINLER.anaSayfa.tuketimBaslik}
+                </h2>
+                <BilgiIpucu
+                  baslik="Tam Depo Tüketim Hesabı"
+                  metin={METINLER.ipuclari.tuketimHesap}
+                  etiket="Yakıt tüketimi hesaplama yöntemi hakkında bilgi"
+                />
+              </div>
               <p className="text-xs text-muted-foreground">
                 İki tam dolum aralığı üzerinden
               </p>

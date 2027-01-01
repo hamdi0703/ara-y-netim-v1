@@ -1,6 +1,7 @@
 import type * as React from 'react';
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { UygulamaKabugu } from '@/components/layout/UygulamaKabugu';
+import { ToastSaglayici } from '@/components/ui/ToastSistemi';
 import { ROTALAR } from '@/core/sabitler';
 import { AktifAracSaglayici } from '@/features/araclar/AktifAracSaglayici';
 import { TemaSaglayici } from '@/features/tema/TemaSaglayici';
@@ -20,27 +21,29 @@ import { RaporlarSayfa } from '@/pages/RaporlarSayfa';
 export function App(): React.ReactElement {
   return (
     <TemaSaglayici>
-      <AktifAracSaglayici>
-        <HashRouter>
-          <Routes>
-            <Route element={<UygulamaKabugu />}>
-              <Route path={ROTALAR.anaSayfa} element={<AnaSayfa />} />
-              <Route path={ROTALAR.garajim} element={<GarajimSayfa />} />
-              <Route
-                path={ROTALAR.aracDetayKalip}
-                element={<AracDetaySayfa />}
-              />
-              <Route path={ROTALAR.kayitlar} element={<KayitlarSayfa />} />
-              <Route path={ROTALAR.raporlar} element={<RaporlarSayfa />} />
-              <Route path={ROTALAR.ayarlar} element={<AyarlarSayfa />} />
-              <Route
-                path="*"
-                element={<Navigate to={ROTALAR.anaSayfa} replace />}
-              />
-            </Route>
-          </Routes>
-        </HashRouter>
-      </AktifAracSaglayici>
+      <ToastSaglayici>
+        <AktifAracSaglayici>
+          <HashRouter>
+            <Routes>
+              <Route element={<UygulamaKabugu />}>
+                <Route path={ROTALAR.anaSayfa} element={<AnaSayfa />} />
+                <Route path={ROTALAR.garajim} element={<GarajimSayfa />} />
+                <Route
+                  path={ROTALAR.aracDetayKalip}
+                  element={<AracDetaySayfa />}
+                />
+                <Route path={ROTALAR.kayitlar} element={<KayitlarSayfa />} />
+                <Route path={ROTALAR.raporlar} element={<RaporlarSayfa />} />
+                <Route path={ROTALAR.ayarlar} element={<AyarlarSayfa />} />
+                <Route
+                  path="*"
+                  element={<Navigate to={ROTALAR.anaSayfa} replace />}
+                />
+              </Route>
+            </Routes>
+          </HashRouter>
+        </AktifAracSaglayici>
+      </ToastSaglayici>
     </TemaSaglayici>
   );
 }

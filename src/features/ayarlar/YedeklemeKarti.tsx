@@ -4,6 +4,7 @@ import { bugunIsoTarih, tarihBicimlendir } from '@/calc/bicimlendir';
 import { OnayPenceresi } from '@/components/common/FormVeOnay';
 import { Button } from '@/components/ui/Button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card';
+import { useToast } from '@/components/ui/ToastSistemi';
 import { METINLER } from '@/core/metinler';
 import type { DogrulanmisYedek } from '@/core/tipler';
 import { sonYedekTarihiKaydet, sonYedekTarihiOku } from '@/data/tercihler';
@@ -17,6 +18,7 @@ import { useAktifArac } from '@/features/araclar/AktifAracSaglayici';
  * Nasıl çalışır: Bozuk ZIP veya eksik belgede mevcut veriye hiç dokunmadan Türkçe hata gösterir.
  */
 export function YedeklemeKarti(): React.ReactElement {
+  const toast = useToast();
   const { yenile } = useAktifArac();
   const dosyaGirdiRef = React.useRef<HTMLInputElement | null>(null);
 
@@ -50,6 +52,7 @@ export function YedeklemeKarti(): React.ReactElement {
       sonYedekTarihiKaydet(bugun);
       setSonYedekTarihi(bugun);
       setBilgiMesaji(METINLER.yedekleme.basariliYedek);
+      toast.basari(METINLER.yedekleme.basariliYedek);
     } catch (hata) {
       setHataMesaji(
         hata instanceof Error ? hata.message : METINLER.genel.beklenmeyenHata,
@@ -96,6 +99,7 @@ export function YedeklemeKarti(): React.ReactElement {
       setSonYedekTarihi(bugun);
       setOnayBekleyenYedek(null);
       setBilgiMesaji(METINLER.yedekleme.basariliGeriYukle);
+      toast.basari(METINLER.yedekleme.basariliGeriYukle);
       yenile();
     } catch (hata) {
       setOnayBekleyenYedek(null);

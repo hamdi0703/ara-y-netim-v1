@@ -46,6 +46,9 @@ export async function aracEkle(veri: YeniAracVerisi): Promise<number> {
     plaka: plakaDuzenle(veri.plaka),
     yakit_turu: veri.yakit_turu,
     guncel_km: veri.guncel_km,
+    ...(veri.kasa_tipi ? { kasa_tipi: veri.kasa_tipi } : {}),
+    ...(veri.renk ? { renk: veri.renk } : {}),
+    ...(veri.fotograf !== undefined ? { fotograf: veri.fotograf } : {}),
   };
   const yeniId = await db.araclar.add(temizVeri);
   return yeniId;
@@ -118,6 +121,7 @@ export async function aracSil(id: number): Promise<void> {
       db.hatirlatmalar,
       db.belgeler,
       db.ekspertiz,
+      db.ekspertiz_raporlari,
     ],
     async () => {
       await db.yakit_kayitlari.where('arac_id').equals(id).delete();
@@ -125,6 +129,7 @@ export async function aracSil(id: number): Promise<void> {
       await db.hatirlatmalar.where('arac_id').equals(id).delete();
       await db.belgeler.where('arac_id').equals(id).delete();
       await db.ekspertiz.where('arac_id').equals(id).delete();
+      await db.ekspertiz_raporlari.where('arac_id').equals(id).delete();
       await db.araclar.delete(id);
     },
   );

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { METINLER } from '@/core/metinler';
 import { BELGE_SINIRLARI } from '@/core/sabitler';
-import type { Belge, VeriSorguDurumu, YeniBelgeVerisi, EkspertizDurumu, EkspertizKaydi, EkspertizParcaKodu } from '@/core/tipler';
+import type { Belge, VeriSorguDurumu, YeniBelgeVerisi, EkspertizDurumu, EkspertizKaydi, EkspertizKontrolDurumu, EkspertizParcaKodu, EkspertizRaporu, YeniEkspertizRaporuVerisi } from '@/core/tipler';
 import { db } from '@/data/db';
 
 /**
@@ -131,9 +131,19 @@ export function useBelgeler(
 }
 
 /**
+ * Tüm araçların ekspertiz parça kayıtlarını toplu olarak getirir.
+ * Ne yapar: Garajım sayfasında araç başına N+1 sorgu yapmadan mini ekspertiz özeti üretilmesini sağlar.
+ * Neye bağlı: db.ekspertiz tablosuna.
+ * Nasıl çalışır: Tablodaki tüm kayıtları tek seferde dizi olarak döndürür.
+ */
+export async function tumEkspertizKayitlariniGetir(): Promise<EkspertizKaydi[]> {
+  return db.ekspertiz.toArray();
+}
+
+/**
  * Belirli bir araca ait tüm ekspertiz parça kayıtlarını getirir.
  * Ne yapar: `ekspertiz` tablosunu `arac_id` ile filtreler.
- * Neye bağlı: db.ekspertiz tablosuna (Dexie sürüm 2).
+ * Neye bağlı: db.ekspertiz tablosuna (Dexie sürüm 2+).
  * Nasıl çalışır: Eşleşen ekspertiz kayıtlarını dizi olarak döndürür.
  */
 export async function aracinEkspertiziniGetir(
@@ -142,9 +152,14 @@ export async function aracinEkspertiziniGetir(
   return db.ekspertiz.where('arac_id').equals(aracId).toArray();
 }
 
+export interface EkspertizParcaEkDetay {
+  mikron?: number | null;
+  not?: string;
+}
+
 /**
- * Bir aracın belirli bir parçası için ekspertiz durumunu atomik olarak kaydeder veya günceller.
- * Ne yapar: Aynı araç ve parça için tek kayıt tutar (orijinal, boyalı veya değişen).
+ * Bir aracın belirli bir parçası için ekspertiz durumunu, boya kalınlığını (mikron) ve notunu atomik olarak kaydeder veya günceller.
+ * Ne yapar: Aynı araç ve parça için tek kayıt tutar (5 durum + isteğe bağlı mikron ve not).
  * Neye bağlı: db.ekspertiz tablosuna.
  * Nasıl çalışır: Transaction içinde mevcut parça kaydını arar; varsa günceller, yoksa yeni kayıt ekler.
  */
@@ -152,6 +167,7 @@ export async function ekspertizParcaDurumuKaydet(
   aracId: number,
   parca: EkspertizParcaKodu,
   durum: EkspertizDurumu,
+  detay?: EkspertizParcaEkDetay,
 ): Promise<number> {
   return db.transaction('rw', db.ekspertiz, async () => {
     const mevcutlar = await db.ekspertiz
@@ -159,12 +175,211 @@ export async function ekspertizParcaDurumuKaydet(
       .equals(aracId)
       .toArray();
     const mevcut = mevcutlar.find((k) => k.parca === parca);
+    const guncelNot =
+      detay?.not !== undefined ? detay.not.trim() : mevcut?.not;
+    const guncelMikron =
+      detay?.mikron !== undefined ? detay.mikron : (mevcut?.mikron ?? null);
+
     if (mevcut) {
-      await db.ekspertiz.update(mevcut.id, { durum });
+      await db.ekspertiz.update(mevcut.id, {
+        durum,
+        mikron: guncelMikron,
+        not: guncelNot ?? '',
+      });
       return mevcut.id;
     }
-    return db.ekspertiz.add({ arac_id: aracId, parca, durum });
+    return db.ekspertiz.add({
+      arac_id: aracId,
+      parca,
+      durum,
+      mikron: guncelMikron,
+      not: guncelNot ?? '',
+    });
   });
+}
+
+/**
+ * Tüm araçların ekspertiz kayıtlarını reaktif olarak izleyen veri katmanı hook'u.
+ * Ne yapar: Garaj kartlarındaki mini ekspertiz sağlık rozetlerini canlı günceller.
+ * Neye bağlı: useLiveQuery ve tumEkspertizKayitlariniGetir fonksiyonuna.
+ * Nasıl çalışır: Tablodaki herhangi bir değişimde güncel diziyi döndürür.
+ */
+export function useTumEkspertizler(
+  yenilemeAnahtari: number = 0,
+): VeriSorguDurumu<EkspertizKaydi[]> {
+  const [hata, setHata] = useState<string | null>(null);
+
+  useEffect(() => {
+    setHata(null);
+  }, [yenilemeAnahtari]);
+
+  const sonuc = useLiveQuery(async () => {
+    try {
+      const kayitlar = await tumEkspertizKayitlariniGetir();
+      setHata(null);
+      return kayitlar;
+    } catch (yakalananHata) {
+      setHata(
+        yakalananHata instanceof Error
+          ? yakalananHata.message
+          : METINLER.genel.beklenmeyenHata,
+      );
+      return [];
+    }
+  }, [yenilemeAnahtari]);
+
+  return {
+    veri: sonuc ?? [],
+    yukleniyor: sonuc === undefined && hata === null,
+    hata,
+  };
+}
+
+/**
+ * Belirli bir araca ait genel ekspertiz raporunu (üst bilgiler ve kaporta dışı kontroller) getirir.
+ * Ne yapar: `ekspertiz_raporlari` tablosundan `arac_id` eşleşen raporu okur.
+ * Neye bağlı: db.ekspertiz_raporlari tablosuna (Dexie sürüm 3).
+ * Nasıl çalışır: Kayıt varsa EkspertizRaporu, yoksa null döndürür.
+ */
+export async function aracinEkspertizRaporunuGetir(
+  aracId: number,
+): Promise<EkspertizRaporu | null> {
+  const kayit = await db.ekspertiz_raporlari
+    .where('arac_id')
+    .equals(aracId)
+    .first();
+  return kayit ?? null;
+}
+
+/**
+ * Bir aracın genel ekspertiz rapor üst bilgilerini (tarih, firma, km, Tramer, genel not) kaydeder veya günceller.
+ * Ne yapar: Araç başına tek rapor kaydını atomik olarak oluşturur ya da üst bilgi alanlarını günceller.
+ * Neye bağlı: db.ekspertiz_raporlari tablosuna.
+ * Nasıl çalışır: Mevcut rapor varsa kontrol kalemlerini koruyarak üst bilgileri günceller, yoksa yeni kayıt ekler.
+ */
+export async function ekspertizRaporUstBilgiKaydet(
+  aracId: number,
+  ustBilgi: Pick<
+    YeniEkspertizRaporuVerisi,
+    'tarih' | 'firma' | 'km' | 'tramer_tutari' | 'genel_not'
+  >,
+): Promise<number> {
+  return db.transaction('rw', db.ekspertiz_raporlari, async () => {
+    const mevcut = await db.ekspertiz_raporlari
+      .where('arac_id')
+      .equals(aracId)
+      .first();
+    const temiz = {
+      tarih: ustBilgi.tarih.trim(),
+      firma: ustBilgi.firma.trim(),
+      km: ustBilgi.km,
+      tramer_tutari: ustBilgi.tramer_tutari,
+      genel_not: ustBilgi.genel_not.trim(),
+    };
+    if (mevcut) {
+      await db.ekspertiz_raporlari.update(mevcut.id, temiz);
+      return mevcut.id;
+    }
+    return db.ekspertiz_raporlari.add({
+      arac_id: aracId,
+      ...temiz,
+      kontroller: {},
+    });
+  });
+}
+
+/**
+ * Bir aracın kaporta dışı kontrol kalemlerinden tek birini (motor, şasi/podye, alt takım/elektronik) kaydeder.
+ * Ne yapar: Seçili kalemin durumunu ve notunu raporun `kontroller` haritasına atomik olarak işler.
+ * Neye bağlı: db.ekspertiz_raporlari tablosuna.
+ * Nasıl çalışır: Araç için henüz rapor yoksa varsayılan boş üst bilgilerle oluşturur ve kalemi ekler.
+ */
+export async function ekspertizKontrolKalemiKaydet(
+  aracId: number,
+  kod: string,
+  durum: EkspertizKontrolDurumu,
+  not?: string,
+): Promise<number> {
+  return db.transaction('rw', db.ekspertiz_raporlari, async () => {
+    const mevcut = await db.ekspertiz_raporlari
+      .where('arac_id')
+      .equals(aracId)
+      .first();
+    const temizNot = not !== undefined ? not.trim() : undefined;
+
+    if (mevcut) {
+      const mevcutKalem = mevcut.kontroller[kod];
+      const yeniKontroller = {
+        ...mevcut.kontroller,
+        [kod]: {
+          kod,
+          durum,
+          not: temizNot !== undefined ? temizNot : (mevcutKalem?.not ?? ''),
+        },
+      };
+      await db.ekspertiz_raporlari.update(mevcut.id, {
+        kontroller: yeniKontroller,
+      });
+      return mevcut.id;
+    }
+
+    return db.ekspertiz_raporlari.add({
+      arac_id: aracId,
+      tarih: '',
+      firma: '',
+      km: null,
+      tramer_tutari: null,
+      genel_not: '',
+      kontroller: {
+        [kod]: {
+          kod,
+          durum,
+          not: temizNot ?? '',
+        },
+      },
+    });
+  });
+}
+
+/**
+ * Belirli bir aracın genel ekspertiz raporunu reaktif olarak izleyen hook.
+ * Ne yapar: Ekspertiz üst bilgisi ve kontrol kalemlerini canlı olarak bileşenlere sunar.
+ * Neye bağlı: useLiveQuery ve aracinEkspertizRaporunuGetir fonksiyonuna.
+ * Nasıl çalışır: Geçerli araç kimliği için rapor kaydını yükleme ve hata durumuyla döndürür.
+ */
+export function useEkspertizRaporu(
+  aracId: number | null,
+  yenilemeAnahtari: number = 0,
+): VeriSorguDurumu<EkspertizRaporu | null> {
+  const [hata, setHata] = useState<string | null>(null);
+
+  useEffect(() => {
+    setHata(null);
+  }, [aracId, yenilemeAnahtari]);
+
+  const sonuc = useLiveQuery(async () => {
+    if (aracId === null || !Number.isInteger(aracId) || aracId <= 0) {
+      return null;
+    }
+    try {
+      const rapor = await aracinEkspertizRaporunuGetir(aracId);
+      setHata(null);
+      return rapor;
+    } catch (yakalananHata) {
+      setHata(
+        yakalananHata instanceof Error
+          ? yakalananHata.message
+          : METINLER.genel.beklenmeyenHata,
+      );
+      return null;
+    }
+  }, [aracId, yenilemeAnahtari]);
+
+  return {
+    veri: sonuc ?? null,
+    yukleniyor: sonuc === undefined && hata === null,
+    hata,
+  };
 }
 
 /**

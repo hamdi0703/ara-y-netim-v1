@@ -1,10 +1,20 @@
 import { z } from 'zod';
-import { BELGE_TURLERI, DOGRULAMA_SINIRLARI, EKSPERTIZ_DURUMLARI, EKSPERTIZ_PARCALARI, HATIRLATMA_TURLERI, MASRAF_KATEGORILERI, YAKIT_TURLERI, YEDEK_AYARLARI, maksimumModelYiliGetir } from '@/core/sabitler';
-import type { BelgeTuru, EkspertizDurumu, EkspertizParcaKodu, HatirlatmaTuru, MasrafKategorisi, YakitTuru } from '@/core/tipler';
+import { ARAC_KASA_TIPLERI, ARAC_RENKLERI, BELGE_TURLERI, DOGRULAMA_SINIRLARI, EKSPERTIZ_DURUMLARI, EKSPERTIZ_KONTROL_DURUMLARI, EKSPERTIZ_PARCALARI, HATIRLATMA_TURLERI, MASRAF_KATEGORILERI, YAKIT_TURLERI, YEDEK_AYARLARI, maksimumModelYiliGetir } from '@/core/sabitler';
+import type { AracKasaTipi, AracRenkKodu, BelgeTuru, EkspertizDurumu, EkspertizKontrolDurumu, EkspertizParcaKodu, HatirlatmaTuru, MasrafKategorisi, YakitTuru } from '@/core/tipler';
 
 const YAKIT_DEGERLERI = YAKIT_TURLERI.map((oge) => oge.deger) as [
   YakitTuru,
   ...YakitTuru[],
+];
+
+const KASA_TIPI_DEGERLERI = ARAC_KASA_TIPLERI.map((oge) => oge.deger) as [
+  AracKasaTipi,
+  ...AracKasaTipi[],
+];
+
+const ARAC_RENK_DEGERLERI = ARAC_RENKLERI.map((oge) => oge.deger) as [
+  AracRenkKodu,
+  ...AracRenkKodu[],
 ];
 
 const MASRAF_DEGERLERI = MASRAF_KATEGORILERI.map((oge) => oge.deger) as [
@@ -29,6 +39,10 @@ const EKSPERTIZ_PARCA_DEGERLERI = EKSPERTIZ_PARCALARI.map(
 const EKSPERTIZ_DURUM_DEGERLERI = EKSPERTIZ_DURUMLARI.map(
   (oge) => oge.deger,
 ) as [EkspertizDurumu, ...EkspertizDurumu[]];
+
+const EKSPERTIZ_KONTROL_DURUM_DEGERLERI = EKSPERTIZ_KONTROL_DURUMLARI.map(
+  (oge) => oge.deger,
+) as [EkspertizKontrolDurumu, ...EkspertizKontrolDurumu[]];
 
 /** Esnek Türk plaka biçimi: 01-81 il kodu + 1-3 harf + 2-4 rakam (boşluklar opsiyonel). */
 export const TR_PLAKA_DESENI =
@@ -137,9 +151,92 @@ export const aracFormSemasi = z.object({
       DOGRULAMA_SINIRLARI.maxKm,
       'Girilen kilometre değeri geçerli sınırın üzerinde.',
     ),
+  kasa_tipi: z.enum(KASA_TIPI_DEGERLERI).optional(),
+  renk: z.enum(ARAC_RENK_DEGERLERI).optional(),
 });
 
 export type AracFormDegerleri = z.infer<typeof aracFormSemasi>;
+
+/**
+ * Ekspertiz parça detayı (durum, mikron boya kalınlığı ve not) doğrulama şeması.
+ * Ne yapar: Parça başına girilen mikron ölçümünün ve açıklama notunun geçerli sınırda olmasını sağlar.
+ * Neye bağlı: EKSPERTIZ_DURUMLARI ve DOGRULAMA_SINIRLARI sabitlerine.
+ * Nasıl çalışır: Mikron değerini 0–3000 µm arasında tam sayı olarak doğrular.
+ */
+export const ekspertizParcaDetaySemasi = z.object({
+  durum: z.enum(EKSPERTIZ_DURUM_DEGERLERI),
+  mikron: z
+    .number({
+      invalid_type_error: 'Geçerli bir boya kalınlığı (mikron) girin.',
+    })
+    .int('Boya kalınlığı tam sayı olmalıdır.')
+    .min(0, 'Boya kalınlığı sıfırdan küçük olamaz.')
+    .max(
+      DOGRULAMA_SINIRLARI.maxMikron,
+      `Boya kalınlığı en fazla ${DOGRULAMA_SINIRLARI.maxMikron} µm olabilir.`,
+    )
+    .nullable()
+    .optional(),
+  not: z
+    .string()
+    .trim()
+    .max(
+      DOGRULAMA_SINIRLARI.maxEkspertizNotUzunlugu,
+      `Parça notu en fazla ${DOGRULAMA_SINIRLARI.maxEkspertizNotUzunlugu} karakter olabilir.`,
+    )
+    .optional(),
+});
+
+/**
+ * Araç ekspertiz rapor üst bilgileri (tarih, firma, km, Tramer tutarı, genel not) doğrulama şeması.
+ * Ne yapar: Ekspertiz rapor başlık formundaki verileri doğrular.
+ * Neye bağlı: DOGRULAMA_SINIRLARI ve gecerliIsoTarihMi fonksiyonuna.
+ * Nasıl çalışır: İsteğe bağlı alanları boş bırakılabilir şekilde kabul eder, girildiyse biçimini doğrular.
+ */
+export const ekspertizRaporUstBilgiSemasi = z.object({
+  tarih: z
+    .string()
+    .trim()
+    .refine(
+      (deger) => deger === '' || gecerliIsoTarihMi(deger),
+      'Geçerli bir ekspertiz tarihi seçin.',
+    ),
+  firma: z
+    .string()
+    .trim()
+    .max(
+      DOGRULAMA_SINIRLARI.maxEkspertizFirmaUzunlugu,
+      `Firma adı en fazla ${DOGRULAMA_SINIRLARI.maxEkspertizFirmaUzunlugu} karakter olabilir.`,
+    ),
+  km: z
+    .number({ invalid_type_error: 'Geçerli bir kilometre değeri girin.' })
+    .int('Kilometre tam sayı olmalıdır.')
+    .min(DOGRULAMA_SINIRLARI.minKm, 'Kilometre sıfırdan küçük olamaz.')
+    .max(
+      DOGRULAMA_SINIRLARI.maxKm,
+      'Girilen kilometre değeri geçerli sınırın üzerinde.',
+    )
+    .nullable(),
+  tramer_tutari: z
+    .number({ invalid_type_error: 'Geçerli bir Tramer tutarı girin.' })
+    .min(0, 'Tramer tutarı sıfırdan küçük olamaz.')
+    .max(
+      DOGRULAMA_SINIRLARI.maxTutar,
+      'Girilen Tramer tutarı geçerli sınırın üzerinde.',
+    )
+    .nullable(),
+  genel_not: z
+    .string()
+    .trim()
+    .max(
+      DOGRULAMA_SINIRLARI.maxNotUzunlugu,
+      `Genel not en fazla ${DOGRULAMA_SINIRLARI.maxNotUzunlugu} karakter olabilir.`,
+    ),
+});
+
+export type EkspertizRaporUstBilgiFormDegerleri = z.infer<
+  typeof ekspertizRaporUstBilgiSemasi
+>;
 
 /**
  * Yakıt kaydı ekleme ve düzenleme formu için Zod doğrulama şeması.
@@ -354,6 +451,10 @@ export const yedekJsonSemasi = z.object({
         plaka: z.string(),
         yakit_turu: z.enum(YAKIT_DEGERLERI),
         guncel_km: z.number().int().min(0),
+        kasa_tipi: z.enum(KASA_TIPI_DEGERLERI).optional(),
+        renk: z.enum(ARAC_RENK_DEGERLERI).optional(),
+        fotografYolu: z.string().min(1).optional(),
+        fotografMimeTipi: z.string().optional(),
       }),
     ),
     yakit_kayitlari: z.array(
@@ -407,6 +508,31 @@ export const yedekJsonSemasi = z.object({
           arac_id: z.number().int().positive(),
           parca: z.enum(EKSPERTIZ_PARCA_DEGERLERI),
           durum: z.enum(EKSPERTIZ_DURUM_DEGERLERI),
+          mikron: z.number().int().min(0).max(DOGRULAMA_SINIRLARI.maxMikron).nullable().optional(),
+          not: z.string().optional(),
+        }),
+      )
+      .default([]),
+    ekspertiz_raporlari: z
+      .array(
+        z.object({
+          id: z.number().int().positive(),
+          arac_id: z.number().int().positive(),
+          tarih: z.string(),
+          firma: z.string(),
+          km: z.number().int().min(0).nullable(),
+          tramer_tutari: z.number().min(0).nullable(),
+          genel_not: z.string(),
+          kontroller: z
+            .record(
+              z.string(),
+              z.object({
+                kod: z.string().min(1),
+                durum: z.enum(EKSPERTIZ_KONTROL_DURUM_DEGERLERI),
+                not: z.string().optional(),
+              }),
+            )
+            .default({}),
         }),
       )
       .default([]),

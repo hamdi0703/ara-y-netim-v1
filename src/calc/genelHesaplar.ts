@@ -1,7 +1,9 @@
 import { plakaNormalizeEt } from '@/core/semalar';
-import type { Arac, AracBagliSayilar, EkspertizDurumu, EkspertizKaydi, EkspertizOzeti, EkspertizParcaKodu } from '@/core/tipler';
+import type { Arac, AracBagliSayilar, EkspertizDurumu, EkspertizKaydi, EkspertizOzeti, EkspertizParcaKodu, EkspertizRaporu, GarajOzetIstatistikleri, Hatirlatma, Masraf, YakitKaydi } from '@/core/tipler';
 import { EKSPERTIZ_PARCALARI, YEDEK_AYARLARI } from '@/core/sabitler';
 import { bugunIsoTarih, gunFarkiHesapla, sayiBicimlendir } from '@/calc/bicimlendir';
+import { dikkatGerektirenHatirlatmalariGetir } from '@/calc/hatirlatmaHesaplari';
+import { buAyinMasrafToplami, buAyinYakitToplami } from '@/calc/raporHesaplari';
 
 /**
  * Araç markası ve modelinden okunaklı tam ad oluşturur.
@@ -93,40 +95,166 @@ export function ekspertizHaritasiOlustur(
 }
 
 /**
- * Bir aracın ekspertiz durumunu Orijinal, Boyalı ve Değişen sayılarıyla özetler.
- * Ne yapar: Ekspertiz ekranı ve araç geçmişi PDF raporu için parça özet istatistiklerini hesaplar.
- * Neye bağlı: ekspertizHaritasiOlustur ve EKSPERTIZ_PARCALARI sabit listesine.
- * Nasıl çalışır: 13 parçayı tarayarak sayıları ve boyalı/değişen parça kod listelerini döndürür.
+ * Bir aracın ekspertiz durumunu 5 durum, ortalama boya kalınlığı ve deterministik kondisyon puanıyla özetler.
+ * Ne yapar: Ekspertiz ekranı, Garaj kartı mini rozeti ve PDF raporu için kapsamlı parça/kondisyon istatistiklerini hesaplar.
+ * Neye bağlı: ekspertizHaritasiOlustur, EKSPERTIZ_PARCALARI ve isteğe bağlı EkspertizRaporu nesnesine.
+ * Nasıl çalışır: 13 parçayı tarar, mikron ortalamasını hesaplar ve kaporta + mekanik/şasi kontrollerinden 0–100 puan üretir.
  */
 export function ekspertizOzetiHesapla(
   kayitlar: readonly EkspertizKaydi[],
+  rapor?: EkspertizRaporu | null,
 ): EkspertizOzeti {
   const harita = ekspertizHaritasiOlustur(kayitlar);
   let orijinalSayisi = 0;
+  let lokalBoyaliSayisi = 0;
   let boyaliSayisi = 0;
   let degisenSayisi = 0;
+  let sokTakSayisi = 0;
+  const lokalBoyaliParcalar: EkspertizParcaKodu[] = [];
   const boyaliParcalar: EkspertizParcaKodu[] = [];
   const degisenParcalar: EkspertizParcaKodu[] = [];
+  const sokTakParcalar: EkspertizParcaKodu[] = [];
 
   for (const parca of EKSPERTIZ_PARCALARI) {
     const durum = harita[parca.deger];
-    if (durum === 'boyali') {
+    if (durum === 'lokal_boyali') {
+      lokalBoyaliSayisi += 1;
+      lokalBoyaliParcalar.push(parca.deger);
+    } else if (durum === 'boyali') {
       boyaliSayisi += 1;
       boyaliParcalar.push(parca.deger);
     } else if (durum === 'degisen') {
       degisenSayisi += 1;
       degisenParcalar.push(parca.deger);
+    } else if (durum === 'sok_tak') {
+      sokTakSayisi += 1;
+      sokTakParcalar.push(parca.deger);
     } else {
       orijinalSayisi += 1;
     }
   }
 
+  let mikronToplam = 0;
+  let mikronOlculenSayisi = 0;
+  for (const kayit of kayitlar) {
+    if (
+      typeof kayit.mikron === 'number' &&
+      Number.isFinite(kayit.mikron) &&
+      kayit.mikron > 0
+    ) {
+      mikronToplam += kayit.mikron;
+      mikronOlculenSayisi += 1;
+    }
+  }
+  const ortalamaMikron =
+    mikronOlculenSayisi > 0 ? Math.round(mikronToplam / mikronOlculenSayisi) : null;
+
+  // Deterministik yerel kondisyon puanı (0–100)
+  let puan = 100;
+  for (const parca of EKSPERTIZ_PARCALARI) {
+    const durum = harita[parca.deger];
+    const kritikParcaMi = parca.deger === 'tavan' || parca.deger === 'kaput';
+    const carpan = kritikParcaMi ? 1.5 : 1;
+    if (durum === 'lokal_boyali') {
+      puan -= 2 * carpan;
+    } else if (durum === 'boyali') {
+      puan -= 4 * carpan;
+    } else if (durum === 'sok_tak') {
+      puan -= 5 * carpan;
+    } else if (durum === 'degisen') {
+      puan -= 7 * carpan;
+    }
+  }
+
+  if (rapor?.kontroller) {
+    for (const kalem of Object.values(rapor.kontroller)) {
+      if (kalem.durum === 'gozlem') {
+        puan -= 2;
+      } else if (kalem.durum === 'kusurlu') {
+        puan -= 6;
+      }
+    }
+  }
+
+  const kondisyonPuani = Math.max(0, Math.min(100, Math.round(puan)));
+
   return {
     orijinalSayisi,
+    lokalBoyaliSayisi,
     boyaliSayisi,
     degisenSayisi,
+    sokTakSayisi,
+    lokalBoyaliParcalar,
     boyaliParcalar,
     degisenParcalar,
+    sokTakParcalar,
+    ortalamaMikron,
+    mikronOlculenSayisi,
+    kondisyonPuani,
+  };
+}
+
+export interface MikronYorumu {
+  etiket: string;
+  seviye: 'success' | 'info' | 'warning' | 'danger';
+}
+
+/**
+ * Boya kalınlığı (mikron µm) ölçümünü referans aralıklara göre yorumlar.
+ * Ne yapar: Girilen mikron değerinin fabrika, tek kat boya veya kalın işlem aralığında olduğunu bildirir.
+ * Neye bağlı: Yalnızca sayısal mikron değerine.
+ * Nasıl çalışır: Standart otomotiv boya kalınlığı eşiklerine göre etiket ve renk seviyesi döndürür.
+ */
+export function ekspertizMikronYorumla(
+  mikron: number | null | undefined,
+): MikronYorumu | null {
+  if (typeof mikron !== 'number' || !Number.isFinite(mikron) || mikron <= 0) {
+    return null;
+  }
+  if (mikron < 80) {
+    return { etiket: 'İnce / Polisajlı', seviye: 'info' };
+  }
+  if (mikron <= 150) {
+    return { etiket: 'Fabrika Aralığı', seviye: 'success' };
+  }
+  if (mikron <= 260) {
+    return { etiket: 'Tek Kat Boya', seviye: 'warning' };
+  }
+  return { etiket: 'Kalın Boya / Macun', seviye: 'danger' };
+}
+
+/**
+ * Garajım sayfasının üstündeki KPI özet kartları için filo istatistiklerini hesaplar.
+ * Ne yapar: Toplam araç, toplam kilometre, bu ayki toplam harcama ve dikkat gerektiren hatırlatma adetini üretir.
+ * Neye bağlı: buAyinMasrafToplami, buAyinYakitToplami ve dikkatGerektirenHatirlatmalariGetir fonksiyonlarına.
+ * Nasıl çalışır: Saf diziler üzerinde tek geçişle özet istatistik nesnesi döndürür.
+ */
+export function garajOzetIstatistikleriHesapla(
+  araclar: readonly Arac[],
+  yakitKayitlari: readonly YakitKaydi[],
+  masraflar: readonly Masraf[],
+  hatirlatmalar: readonly Hatirlatma[],
+  referansTarih: Date = new Date(),
+): GarajOzetIstatistikleri {
+  const toplamKm = araclar.reduce(
+    (toplam, arac) => toplam + (Number.isFinite(arac.guncel_km) ? arac.guncel_km : 0),
+    0,
+  );
+  const buAyToplamHarcama =
+    buAyinMasrafToplami(masraflar, referansTarih) +
+    buAyinYakitToplami(yakitKayitlari, referansTarih);
+
+  const kmHaritasi = new Map(araclar.map((arac) => [arac.id, arac.guncel_km]));
+  const dikkatListesi = dikkatGerektirenHatirlatmalariGetir(
+    hatirlatmalar,
+    kmHaritasi,
+  );
+
+  return {
+    toplamArac: araclar.length,
+    toplamKm,
+    buAyToplamHarcama,
+    dikkatHatirlatmaSayisi: dikkatListesi.length,
   };
 }
 

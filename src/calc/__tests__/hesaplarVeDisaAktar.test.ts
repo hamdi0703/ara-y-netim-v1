@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aracTamAdiOlustur, aracYasiHesapla, kmBicimlendir, plakaDuzenle, toplamBagliKayitSayisi, baytBicimlendir, iphoneKurulumRehberiGerekliMi, yedekHatirlatmaDurumuHesapla, ekspertizOzetiHesapla } from '@/calc/genelHesaplar';
+import { aracTamAdiOlustur, aracYasiHesapla, kmBicimlendir, plakaDuzenle, toplamBagliKayitSayisi, baytBicimlendir, iphoneKurulumRehberiGerekliMi, yedekHatirlatmaDurumuHesapla, ekspertizMikronYorumla, ekspertizOzetiHesapla, garajOzetIstatistikleriHesapla } from '@/calc/genelHesaplar';
 import { kmBasiMaliyetBicimlendir, tarihBicimlendir, tlBicimlendir, tuketimBicimlendir } from '@/calc/bicimlendir';
 import { aylikMasrafDagilimiHesapla, buAyinMasrafToplami, masrafKategoriDagilimiHesapla, yillikMasrafDagilimiHesapla } from '@/calc/raporHesaplari';
 import type { Masraf, Hatirlatma, Arac, EkspertizKaydi, YakitKaydi } from '@/core/tipler';
@@ -35,20 +35,87 @@ describe('aracHesaplari — saf hesap ve biçimlendirme fonksiyonları', () => {
 });
 
 describe('ekspertizHesaplari ve depolamaHesaplari', () => {
-  it('13 standart parça üzerinden orijinal, boyalı ve değişen sayılarını doğru hesaplar', () => {
+  it('13 standart parça üzerinden 5 durumu, ortalama mikronu ve kondisyon puanını doğru hesaplar', () => {
     const bosOzet = ekspertizOzetiHesapla([]);
     expect(bosOzet.orijinalSayisi).toBe(13);
+    expect(bosOzet.lokalBoyaliSayisi).toBe(0);
     expect(bosOzet.boyaliSayisi).toBe(0);
+    expect(bosOzet.sokTakSayisi).toBe(0);
     expect(bosOzet.degisenSayisi).toBe(0);
+    expect(bosOzet.kondisyonPuani).toBe(100);
+    expect(bosOzet.ortalamaMikron).toBeNull();
 
     const ozet = ekspertizOzetiHesapla([
-      { id: 1, arac_id: 1, parca: 'kaput', durum: 'boyali' },
-      { id: 2, arac_id: 1, parca: 'sol_on_kapi', durum: 'degisen' },
-      { id: 3, arac_id: 1, parca: 'tavan', durum: 'orijinal' },
+      { id: 1, arac_id: 1, parca: 'kaput', durum: 'boyali', mikron: 210 },
+      { id: 2, arac_id: 1, parca: 'sol_on_kapi', durum: 'degisen', mikron: 110 },
+      { id: 3, arac_id: 1, parca: 'bagaj', durum: 'lokal_boyali', mikron: 160 },
+      { id: 4, arac_id: 1, parca: 'on_tampon', durum: 'sok_tak' },
+      { id: 5, arac_id: 1, parca: 'tavan', durum: 'orijinal', mikron: 120 },
     ]);
-    expect(ozet.orijinalSayisi).toBe(11);
+    expect(ozet.orijinalSayisi).toBe(9);
+    expect(ozet.lokalBoyaliSayisi).toBe(1);
     expect(ozet.boyaliSayisi).toBe(1);
+    expect(ozet.sokTakSayisi).toBe(1);
     expect(ozet.degisenSayisi).toBe(1);
+    expect(ozet.ortalamaMikron).toBe(150);
+    expect(ozet.kondisyonPuani).toBeLessThan(90);
+
+    expect(ekspertizMikronYorumla(115)?.seviye).toBe('success');
+    expect(ekspertizMikronYorumla(200)?.seviye).toBe('warning');
+    expect(ekspertizMikronYorumla(340)?.seviye).toBe('danger');
+  });
+
+  it('Garaj KPI özet istatistiklerini doğru hesaplar', () => {
+    const kpi = garajOzetIstatistikleriHesapla(
+      [
+        {
+          id: 1,
+          marka: 'Toyota',
+          model: 'Corolla',
+          yil: 2021,
+          plaka: '34 ABC 123',
+          yakit_turu: 'hibrit',
+          guncel_km: 50000,
+        },
+        {
+          id: 2,
+          marka: 'Renault',
+          model: 'Clio',
+          yil: 2022,
+          plaka: '06 DEF 456',
+          yakit_turu: 'benzin',
+          guncel_km: 30000,
+        },
+      ],
+      [
+        {
+          id: 1,
+          arac_id: 1,
+          tarih: '2027-01-05',
+          km: 50000,
+          litre: 40,
+          tutar: 1800,
+          tam_depo: true,
+        },
+      ],
+      [
+        {
+          id: 1,
+          arac_id: 2,
+          tarih: '2027-01-08',
+          km: 30000,
+          kategori: 'bakim',
+          tutar: 3200,
+          not: '',
+        },
+      ],
+      [],
+      new Date(2027, 0, 15),
+    );
+    expect(kpi.toplamArac).toBe(2);
+    expect(kpi.toplamKm).toBe(80000);
+    expect(kpi.buAyToplamHarcama).toBe(5000);
+    expect(kpi.dikkatHatirlatmaSayisi).toBe(0);
   });
 
   it('dosya boyutunu, 30 günlük yedek hatırlatma eşiğini ve iPhone Safari tespitini doğru çalıştırır', () => {
