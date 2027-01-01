@@ -260,7 +260,9 @@ export function pdfDosyasiIndir(
   dosyaAdi: string,
 ): void {
   const guvenliAd = dosyaAdi.endsWith('.pdf') ? dosyaAdi : `${dosyaAdi}.pdf`;
-  const blob = new Blob([pdfBaytlari], { type: 'application/pdf' });
+  const tampon = new ArrayBuffer(pdfBaytlari.byteLength);
+  new Uint8Array(tampon).set(pdfBaytlari);
+  const blob = new Blob([tampon], { type: 'application/pdf' });
   const nesneUrl = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = nesneUrl;

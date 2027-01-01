@@ -86,13 +86,13 @@ export async function yedekZipOlustur(): Promise<Blob> {
     JSON.stringify(yedekVerisi, null, 2),
   );
 
-  const zipBaytlari = await zip.generateAsync({
-    type: 'uint8array',
+  const zipTampon = await zip.generateAsync({
+    type: 'arraybuffer',
     compression: 'DEFLATE',
     compressionOptions: { level: 6 },
   });
 
-  return new Blob([zipBaytlari], { type: 'application/zip' });
+  return new Blob([zipTampon], { type: 'application/zip' });
 }
 
 /**
@@ -165,8 +165,8 @@ export async function yedekZipDogrula(
     if (!dosyaGirdisi) {
       throw new Error(METINLER.yedekleme.eksikBelgeDosyasiHata);
     }
-    const dosyaBaytlari = await dosyaGirdisi.async('uint8array');
-    const blob = new Blob([dosyaBaytlari], {
+    const dosyaTampon = await dosyaGirdisi.async('arraybuffer');
+    const blob = new Blob([dosyaTampon], {
       type: meta.mimeTipi || 'application/octet-stream',
     });
     hazirBelgeler.push({
